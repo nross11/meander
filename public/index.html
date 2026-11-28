@@ -127,6 +127,22 @@ button.link.danger { color: var(--s0); }
 .rate5 { display: flex; gap: 2px; }
 .rate5 button { border: 0; padding: 0 2px; font-size: 28px; line-height: 1; color: var(--line); background: none; }
 .rate5 button.on { color: var(--sel); }
+button.primary { background: var(--route); color: #fff; border: 0; border-radius: 999px; padding: 8px 22px; font-weight: 600; font-size: 14px; }
+button.primary:active { transform: translateY(1px); }
+body.going .panel { display: none; }
+.gotop { position: fixed; z-index: 4; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 16px; right: 16px; display: flex; gap: 8px; align-items: center;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: 0 1px 6px #0002; max-width: 480px; margin: 0 auto; }
+.gostat { flex: 1; display: flex; flex-direction: column; }
+.gostat b { font-family: var(--font-display); font-size: 18px; }
+.gostat small { font-size: 12px; color: var(--muted); }
+.gostat small.off { color: var(--s0); font-weight: 600; }
+#go3d[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.gobar { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); max-width: 480px; margin: 0 auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 6px #0002; }
+.gobar .rate5 button { font-size: 36px; }
+body.going .locate { bottom: calc(env(safe-area-inset-bottom, 0px) + 250px); }
+body.going .locmsg { bottom: calc(env(safe-area-inset-bottom, 0px) + 256px); }
+body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transform-origin: 50% 72%; }
 .foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
 .foot a { color: inherit; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -136,6 +152,12 @@ button.link.danger { color: var(--s0); }
 <body>
 <button id="locate" type="button" class="locate" aria-label="Show my location" title="Show my location"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
 <p id="locMsg" class="locmsg" hidden></p>
+<div id="goTop" class="gotop" hidden>
+  <div class="gostat"><b id="goLeft">–</b><small id="goSub"></small></div>
+  <button id="go3d" type="button" class="link" aria-pressed="false" title="Tilted view that turns with you">3D</button>
+  <button id="goEnd" type="button" class="link danger">End</button>
+</div>
+<div id="goBar" class="gobar" hidden><div id="goSlot"></div><p class="note" id="goMsg" hidden></p></div>
 <canvas id="map" aria-label="Map of Brooklyn's walkable streets: blue until you rate them, then colored by your rating"></canvas>
 
 <section class="panel" id="panel" aria-live="polite">
@@ -153,7 +175,7 @@ button.link.danger { color: var(--s0); }
     </div>
     <div class="opts" id="opts" hidden></div>
     <p class="note" id="rNote" hidden></p>
-    <button id="reset" type="button" class="link" hidden>Clear route</button>
+    <div class="row" id="routeBtns" hidden><button id="goBtn" type="button" class="primary">Go</button><button id="reset" type="button" class="link">Clear route</button></div>
   </div>
 
   <div id="rateUI" class="stack" hidden>
@@ -284,7 +306,8 @@ button.link.danger { color: var(--s0); }
     if (!bins) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = css('--bg'); ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(view.s * dpr, 0, 0, view.s * dpr, view.x * dpr, view.y * dpr);
+    if (go3d && me) ctx.setTransform(new DOMMatrix([dpr, 0, 0, dpr, 0, 0]).translate(W / 2, H * 0.62).rotate(-heading).scale(view.s).translate(-me.x, -me.y));
+    else ctx.setTransform(view.s * dpr, 0, 0, view.s * dpr, view.x * dpr, view.y * dpr);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const px = v => v / view.s;
     const w = Math.min(2.6, Math.max(0.7, view.s * 4));
@@ -293,11 +316,13 @@ button.link.danger { color: var(--s0); }
     for (const b of [0, 1, 2, 3, 4]) {
       ctx.strokeStyle = css('--s' + b); ctx.lineWidth = px(w * 2.2); ctx.stroke(mineBins[b]);
     }
-    if (nbAll) {
+    if (nbAll && !going) {
       ctx.strokeStyle = css('--muted'); ctx.globalAlpha = 0.35; ctx.lineWidth = px(1); ctx.stroke(nbAll); ctx.globalAlpha = 1;
       if (nbSel >= 0) { ctx.setLineDash([px(5), px(4)]); ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(2); ctx.stroke(nbPaths[nbSel]); ctx.setLineDash([]); }
     }
-    if (options.length) {
+    if (going) {
+      ctx.strokeStyle = css('--route'); ctx.lineWidth = px(7); ctx.stroke(routePath(options[chosen].segs));
+    } else if (options.length) {
       const fast = options[0];
       ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = css('--fast'); ctx.lineWidth = px(2.2); ctx.stroke(routePath(fast.segs));
       ctx.setLineDash([]);
@@ -309,17 +334,24 @@ button.link.danger { color: var(--s0); }
       ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath([picked])); ctx.globalAlpha = 1;
       ctx.strokeStyle = segs[picked].key in mine ? css('--s' + binOf(mine[segs[picked].key])) : css('--fg'); ctx.lineWidth = px(5); ctx.stroke(routePath([picked]));
     }
-    if (me) {
-      ctx.beginPath(); ctx.arc(me.x, me.y, Math.max(me.acc, px(8)), 0, Math.PI * 2);
-      ctx.fillStyle = css('--me'); ctx.globalAlpha = 0.15; ctx.fill(); ctx.globalAlpha = 1;
-      ctx.beginPath(); ctx.arc(me.x, me.y, px(7), 0, Math.PI * 2);
-      ctx.fillStyle = css('--me'); ctx.fill(); ctx.lineWidth = px(2.5); ctx.strokeStyle = '#fff'; ctx.stroke();
-    }
     for (const [pt, hollow] of [[A, false], [B, true]]) {
       if (pt == null) continue;
       ctx.beginPath(); ctx.arc(nodeX[pt], nodeY[pt], px(7), 0, Math.PI * 2);
       ctx.fillStyle = hollow ? css('--bg') : css('--route'); ctx.fill();
       ctx.lineWidth = px(3); ctx.strokeStyle = css('--route'); ctx.stroke();
+    }
+    if (me) {
+      ctx.beginPath(); ctx.arc(me.x, me.y, Math.max(me.acc, px(8)), 0, Math.PI * 2);
+      ctx.fillStyle = css('--me'); ctx.globalAlpha = 0.15; ctx.fill(); ctx.globalAlpha = 1;
+      if (going && headingKnown) {   // arrow pointing where you're walking
+        const r = px(11), a = heading * Math.PI / 180;
+        const pt = (ang, d) => [me.x + Math.sin(a + ang) * d, me.y - Math.cos(a + ang) * d];
+        ctx.beginPath(); ctx.moveTo(...pt(0, r)); ctx.lineTo(...pt(2.5, r * 0.85)); ctx.lineTo(...pt(Math.PI, r * 0.35)); ctx.lineTo(...pt(-2.5, r * 0.85)); ctx.closePath();
+        ctx.fillStyle = css('--me'); ctx.fill(); ctx.lineWidth = px(2.5); ctx.strokeStyle = '#fff'; ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(me.x, me.y, px(7), 0, Math.PI * 2);
+        ctx.fillStyle = css('--me'); ctx.fill(); ctx.lineWidth = px(2.5); ctx.strokeStyle = '#fff'; ctx.stroke();
+      }
     }
   }
 
@@ -462,7 +494,7 @@ button.link.danger { color: var(--s0); }
   function showOptions() {
     const box = $('opts'); box.innerHTML = '';
     const note = $('rNote');
-    $('reset').hidden = A == null;
+    $('routeBtns').hidden = A == null; $('goBtn').hidden = !options.length;
     if (!options.length) { box.hidden = true; note.textContent = A != null && B != null ? 'No walkable connection between these points.' : ''; note.hidden = !note.textContent; draw(); return; }
     const base = options[0].meters;
     options.forEach((o, i) => {
@@ -759,7 +791,7 @@ button.link.danger { color: var(--s0); }
   function startLocating(fromButton) {
     if (!navigator.geolocation) { if (fromButton) locMsg("This browser can't share your location."); return; }
     if (fromButton) locMsg('Finding you…');
-    let first = true, highAcc = true;
+    let first = true;
     const ok = pos => {
       const { longitude: lon, latitude: lat, accuracy } = pos.coords;
       const [x, y] = P(lon, lat);
@@ -767,22 +799,97 @@ button.link.danger { color: var(--s0); }
       $('locate').setAttribute('aria-pressed', 'true');
       const inBk = lon > -74.06 && lon < -73.83 && lat > 40.56 && lat < 40.74;
       locMsg(inBk ? '' : "You're outside Brooklyn. The map only covers Brooklyn for now.");
+      updateHeading(pos.coords, x, y);
+      if (going) { goUpdate(); return; }
       if (first) { first = false; if (inBk || fromButton) centerOnMe(); else draw(); } else draw();
     };
+    // No timeout: with one, standing still for a while counts as an error and stops tracking.
     const fail = err => {
-      navigator.geolocation.clearWatch(watchId); watchId = null;
-      if (err.code === 3 && highAcc) { highAcc = false; watchId = navigator.geolocation.watchPosition(ok, fail, { enableHighAccuracy: false, maximumAge: 30000, timeout: 30000 }); return; }
-      $('locate').setAttribute('aria-pressed', 'false');
-      locMsg(err.code === 1
-        ? 'Location is off for this site. Tap the button after allowing it in your browser settings.'
-        : "Couldn't find your location. Tap the button to try again.");
+      if (err.code === 1) {
+        navigator.geolocation.clearWatch(watchId); watchId = null;
+        $('locate').setAttribute('aria-pressed', 'false');
+        locMsg('Location is off for this site. Tap the button after allowing it in your browser settings.');
+      } else if (!me) locMsg('Still looking for your location…');
     };
-    watchId = navigator.geolocation.watchPosition(ok, fail, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+    watchId = navigator.geolocation.watchPosition(ok, fail, { enableHighAccuracy: true, maximumAge: 5000 });
   }
-  $('locate').addEventListener('click', () => { if (watchId != null && me) centerOnMe(); else { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; startLocating(true); } });
+  $('locate').addEventListener('click', () => { if (going && me) { follow = true; goUpdate(); return; } if (watchId != null && me) centerOnMe(); else { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; startLocating(true); } });
+
+  // ---------- Go: walking your chosen route ----------
+  // North stays up (or the optional tilted 3D view turns with you). Shows only your route,
+  // follows your dot, and keeps the street you're on ready to rate with one tap.
+  let going = false, follow = true, go3d = false, heading = 0, headingKnown = false, lastPt = null;
+  let curSeg = -1, cand = -1, candFrom = null, wakeLock = null;
+  function updateHeading(c, x, y) {
+    if (c.heading != null && !isNaN(c.heading) && (c.speed == null || c.speed > 0.5)) { heading = c.heading; headingKnown = true; lastPt = [x, y]; return; }
+    if (!lastPt) { lastPt = [x, y]; return; }
+    const dx = x - lastPt[0], dy = y - lastPt[1];
+    if (Math.hypot(dx, dy) >= 6) { heading = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360; headingKnown = true; lastPt = [x, y]; }
+  }
+  async function keepAwake() {
+    try { if (going && 'wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (going && document.visibilityState === 'visible') keepAwake(); });
+  function startGo() {
+    if (!options.length) return;
+    going = true; follow = true; curSeg = -1; cand = -1; picked = -1;
+    document.body.classList.add('going');
+    $('goSlot').appendChild($('rater'));
+    $('goTop').hidden = false; $('goBar').hidden = false; $('goMsg').hidden = true;
+    view.s = Math.min(W, H) / 380;   // about 3 blocks across
+    keepAwake();
+    if (watchId == null) startLocating(true);
+    goUpdate();
+  }
+  function endGo() {
+    going = false; picked = -1; set3d(false);
+    document.body.classList.remove('going');
+    $('rateUI').insertBefore($('rater'), $('rateHint').nextSibling);
+    $('goTop').hidden = true; $('goBar').hidden = true;
+    try { if (wakeLock) wakeLock.release(); } catch {} wakeLock = null;
+    showRater(); fitRoute();
+  }
+  function set3d(on) {
+    go3d = on; document.body.classList.toggle('go3d', on); $('go3d').setAttribute('aria-pressed', String(on));
+    if (on) follow = true;
+    draw();
+  }
+  function goUpdate() {
+    const route = options[chosen].segs;
+    if (!me) { $('goLeft').textContent = fmtMin(options[chosen].meters); $('goSub').textContent = 'Waiting for your location…'; $('goSub').className = ''; showRater(); draw(); return; }
+    let k = 0, dk = Infinity;
+    route.forEach((e, i) => { const d = distToSeg(me.x, me.y, segs[e]); if (d < dk) { dk = d; k = i; } });
+    let rest = segs[route[k]].len / 2;
+    for (let i = k + 1; i < route.length; i++) rest += segs[route[i]].len;
+    const toEnd = Math.hypot(me.x - nodeX[B], me.y - nodeY[B]);
+    if (toEnd < 30) {
+      $('goLeft').textContent = "You've arrived"; $('goSub').textContent = 'Rate the last block, then tap End.'; $('goSub').className = '';
+    } else {
+      $('goLeft').textContent = `${fmtMin(rest)} left`;
+      const off = dk > 40;
+      $('goSub').textContent = off ? 'Off route' : `${stars(options[chosen].avg)}★ route`; $('goSub').className = off ? 'off' : '';
+    }
+    // The block you're on: prefer your route; switch only after ~15 m on a new block,
+    // so GPS wobble at corners doesn't flip it back and forth.
+    const c = dk < 20 ? route[k] : nearestSeg(me.x, me.y, 25);
+    if (c === curSeg) { cand = -1; }
+    else if (curSeg < 0) { curSeg = c; }
+    else if (c !== cand) { cand = c; candFrom = [me.x, me.y]; }
+    else if (Math.hypot(me.x - candFrom[0], me.y - candFrom[1]) >= 15) { curSeg = c; cand = -1; }
+    picked = curSeg; showRater();
+    $('goMsg').hidden = curSeg >= 0; $('goMsg').textContent = "Walk onto a street to rate it.";
+    if (follow && !go3d) { view.x = W / 2 - view.s * me.x; view.y = H * 0.45 - view.s * me.y; }
+    draw();
+  }
+  // Test hook: lets an automated test walk the chosen route (only with #test in the URL).
+  if (location.hash === '#test') window.__routeLonLat = () => options.length ? options[chosen].segs.map(e => [segs[e].a, segs[e].b]).flat()
+    .map(n => [nodeX[n] / (kx * 111320), -nodeY[n] / 110540]) : [];
+  $('goBtn').addEventListener('click', startGo);
+  $('goEnd').addEventListener('click', endGo);
+  $('go3d').addEventListener('click', () => set3d(!go3d));
 
   function tap(sx, sy) {
-    if (!bins) return;
+    if (!bins || going) return;
     const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s;
     if (mode === 'rate') {
       picked = nearestSeg(x, y, 30 / view.s + 15);
@@ -801,7 +908,8 @@ button.link.danger { color: var(--s0); }
   canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
     if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch0 = { d: Math.hypot(p[0] - q[0], p[1] - q[1]), s: view.s, x: view.x, y: view.y, cx: (p[0] + q[0]) / 2, cy: (p[1] + q[1]) / 2 }; } });
   canvas.addEventListener('pointermove', e => {
-    if (!pointers.has(e.pointerId)) return;
+    if (!pointers.has(e.pointerId) || go3d) return;
+    if (going) follow = false;
     const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pointers.size === 2 && pinch0) {
       const [p, q] = [...pointers.values()]; const k = Math.hypot(p[0] - q[0], p[1] - q[1]) / pinch0.d;
