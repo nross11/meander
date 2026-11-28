@@ -11,13 +11,13 @@
 :root {
   padding-top: env(safe-area-inset-top, 0px);
   --bg: #eef0ec;
-  --street: #9aa29a;      /* unrated */
+  --street: #8fb0d8;      /* not rated by you yet: blue, to fill in */
   --s0: #c4553a;          /* meh */
-  --s1: #d9a441;
-  --s2: #9aa29a;          /* neutral */
-  --s3: #6fae7a;
+  --s1: #d27f3c;
+  --s2: #d9a72e;          /* nice */
+  --s3: #7fa94a;
   --s4: #1f8a5a;          /* great */
-  --route: #2f5fd2;       /* chosen walk */
+  --route: #7b3fd1;       /* chosen walk */
   --fast: #1d221e;        /* fastest walk, dashed */
   --fg: #1d221e;
   --muted: #5d665f;
@@ -28,11 +28,11 @@
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #141815; --street: #4f5852; --s0: #e0674a; --s1: #e2b04f; --s2: #4f5852; --s3: #5fa06b; --s4: #36c486;
-  --route: #6f9bff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark } }
+  --bg: #141815; --street: #3a5a85; --s0: #e0674a; --s1: #e08b4c; --s2: #e6b84a; --s3: #8cbf5a; --s4: #36c486;
+  --route: #c09bff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark } }
 :root[data-theme="dark"] {
-  --bg: #141815; --street: #4f5852; --s0: #e0674a; --s1: #e2b04f; --s2: #4f5852; --s3: #5fa06b; --s4: #36c486;
-  --route: #6f9bff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark }
+  --bg: #141815; --street: #3a5a85; --s0: #e0674a; --s1: #e08b4c; --s2: #e6b84a; --s3: #8cbf5a; --s4: #36c486;
+  --route: #c09bff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark }
 html, body { height: 100%; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; margin: 0; }
 #map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
@@ -88,6 +88,9 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 .rate3 button { padding: 12px 6px; font-weight: 600; font-size: 14px; border-width: 2px; }
 .rate3 .r0 { border-color: var(--s0); }
 .rate3 .r1 { border-color: var(--s2); }
+.progress { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.progress .bar { flex: 0 0 64px; height: 6px; border-radius: 3px; background: var(--street); overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--s4); }
 .rate3 .r2 { border-color: var(--s4); }
 .rate3 button[aria-pressed="true"] { color: var(--bg); }
 .rate3 .r0[aria-pressed="true"] { background: var(--s0); }
@@ -97,7 +100,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 </style>
 </head>
 <body>
-<canvas id="map" aria-label="Map of Brooklyn's walkable streets colored by how nice they are"></canvas>
+<canvas id="map" aria-label="Map of Brooklyn's walkable streets: blue until you rate them, then colored by your rating"></canvas>
 
 <section class="panel" id="panel" aria-live="polite">
   <div class="head"><h1>Street Mapper</h1><button id="fold" type="button" aria-expanded="true">Hide details</button></div>
@@ -107,7 +110,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   </div>
 
   <div id="routeUI">
-    <p class="sub more" id="routeHelp">Tap a start, then an end. You'll get the fastest walk and the nicest walk within +10%, +25% and +50% extra time. The map only shows your own ratings; everyone's ratings shape the routes but aren't drawn on the map.</p>
+    <p class="sub more" id="routeHelp">Tap a start, then an end. You'll get the fastest walk and the nicest walk within +10%, +25% and +50% extra time. Blue streets are ones you haven't rated yet; rated ones show your color. Everyone's ratings shape the routes but aren't drawn on the map.</p>
     <div class="steps" style="margin-top:8px">
       <span class="pin"><span class="dot"></span><span id="labA">Tap a start</span></span>
       <span class="pin"><span class="dot b"></span><span id="labB">then an end</span></span>
@@ -128,17 +131,21 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
       <p class="note" id="rInfo"></p>
     </div>
     <div class="row" style="margin-top:8px">
-      <span class="note" id="myCount">You haven't rated any blocks yet.</span>
       <button id="clearMine" type="button" hidden>Clear my ratings</button>
     </div>
   </div>
+
+  <div class="progress"><div class="bar"><i id="myBar"></i></div><span class="note" id="myCount">You haven't rated any of Brooklyn yet.</span></div>
 
   <div class="row">
     <label class="toggle"><input type="checkbox" id="demo" checked> Demo community scores <span class="demo-flag">made up</span></label>
     <button id="reset" type="button">Clear route</button>
   </div>
   <div class="legend more">
-    <span>Your ratings: meh <span class="ramp"><i style="background:var(--s0)"></i><i style="background:var(--s1)"></i><i style="background:var(--s2)"></i><i style="background:var(--s3)"></i><i style="background:var(--s4)"></i></span> great</span>
+    <span><span class="sw" style="background:var(--street)"></span>Not rated yet</span>
+    <span><span class="sw" style="background:var(--s0)"></span>Meh</span>
+    <span><span class="sw" style="background:var(--s2)"></span>Nice</span>
+    <span><span class="sw" style="background:var(--s4)"></span>Great</span>
     <span><span class="sw" style="background:var(--route)"></span>Chosen</span>
     <span><span class="sw dash"></span>Fastest</span>
   </div>
@@ -162,7 +169,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   const kx = Math.cos(40.65 * Math.PI / 180);
   const P = (lon, lat) => [lon * kx * 111320, -lat * 110540];
 
-  let segs, nodeX, nodeY, adj, score, demoScore, bins = null;
+  let segs, nodeX, nodeY, adj, score, demoScore, bins = null, totalLen = 0;
   let mode = 'route', A = null, B = null, options = [], chosen = 0, picked = -1;
   let mine = {};
   try { mine = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { mine = {}; }
@@ -271,6 +278,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     const edges = [];
     d.segments.forEach((s, i) => {
       const [ni, ki, len, flat] = s;
+      totalLen += len;
       const c = new Float64Array(flat.length);
       for (let j = 0; j < flat.length; j += 2) {
         const [x, y] = P(flat[j], flat[j + 1]); c[j] = x; c[j + 1] = y;
@@ -428,7 +436,14 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   }
   function updateMine() {
     const n = Object.keys(mine).length;
-    $('myCount').textContent = n ? `You've rated ${n} block${n === 1 ? '' : 's'}.` : "You haven't rated any blocks yet.";
+    let done = 0;
+    if (n) for (const s of segs) if (s.key in mine) done += s.len;
+    const pct = totalLen ? 100 * done / totalLen : 0;
+    const pctTxt = pct === 0 ? '0' : pct < 0.01 ? '<0.01' : pct < 1 ? pct.toFixed(2) : pct.toFixed(1);
+    $('myCount').textContent = n
+      ? `You've rated ${n} block${n === 1 ? '' : 's'}: ${pctTxt}% of Brooklyn's streets by length.`
+      : "You haven't rated any of Brooklyn yet.";
+    $('myBar').style.width = Math.min(100, pct) + '%';
     $('clearMine').hidden = !n;
   }
   document.querySelectorAll('.rate3 button').forEach(b => b.addEventListener('click', () => {
