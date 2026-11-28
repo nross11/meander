@@ -154,7 +154,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     <div class="bar"><i id="nbBar"></i></div>
     <span class="note" id="nbCount"></span>
   </div>
-  <div class="row more" style="margin-top:6px"><button id="nbToggle" type="button" aria-expanded="false" disabled>Neighborhoods</button></div>
+  <div class="row more" style="margin-top:6px"><button id="nbToggle" type="button" aria-expanded="false" disabled>Neighborhoods</button><button id="nbSort" type="button" hidden>Sort: A–Z</button></div>
   <div id="nbList" class="nblist more" hidden></div>
 
   <div class="row">
@@ -497,6 +497,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   $('fold').addEventListener('click', () => fold(!$('panel').classList.contains('min')));
   // ---------- neighborhoods: your completion per area ----------
   // Boundaries are NYC Planning's 2010 Neighborhood Tabulation Areas; some join several neighborhoods.
+  let nbSortDone = true;
   let nbNames = null, nbOf = null, nbLen = null, nbCnt = null, nbPaths = null, nbBox = null, nbAll = null, nbSel = -1;
   const pctText = p => p === 0 ? '0' : p < 0.01 ? '<0.01' : p < 1 ? p.toFixed(2) : p < 10 ? p.toFixed(1) : String(Math.round(p));
   const barWidth = p => (p > 0 ? Math.max(1.5, Math.min(100, p)) : 0) + '%';
@@ -538,7 +539,9 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
       $('nbCount').textContent = `${cnt[nbSel].toLocaleString()} of ${nbCnt[nbSel].toLocaleString()} blocks rated here.`;
     }
     const list = $('nbList'); if (list.hidden) return;
-    list.replaceChildren(...nbNames.map((name, j) => {
+    const order = nbNames.map((_, j) => j);
+    if (nbSortDone) order.sort((a, b) => pctOf(b) - pctOf(a) || nbNames[a].localeCompare(nbNames[b]));
+    list.replaceChildren(...order.map(j => { const name = nbNames[j];
       const b = document.createElement('button'); b.type = 'button';
       b.setAttribute('aria-pressed', String(j === nbSel));
       const a = document.createElement('span'); a.textContent = name;
@@ -562,8 +565,14 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   }
   $('nbToggle').addEventListener('click', () => {
     const open = $('nbList').hidden;
-    $('nbList').hidden = !open; $('nbToggle').setAttribute('aria-expanded', String(open));
+    $('nbList').hidden = !open; $('nbSort').hidden = !open; $('nbToggle').setAttribute('aria-expanded', String(open));
     updateNeighborhoods();
+  });
+  // Sorted by your own completion, most done first; the button switches to A–Z.
+  $('nbSort').addEventListener('click', () => {
+    nbSortDone = !nbSortDone;
+    $('nbSort').textContent = nbSortDone ? 'Sort: A–Z' : 'Sort: most done';
+    updateNeighborhoods(); $('nbList').scrollTop = 0;
   });
 
   function tap(sx, sy) {
