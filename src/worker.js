@@ -1,4 +1,4 @@
-// Street Mapper API. Static files in public/ are served by Workers static assets;
+// Amble API. Static files in public/ are served by Workers static assets;
 // only /api/* reaches this code (see run_worker_first in wrangler.jsonc).
 
 const json = (data, status = 200) =>
