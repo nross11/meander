@@ -1,4 +1,4 @@
-# Amble
+# Meander
 
 Rate how attractive Brooklyn's streets are with one tap while you walk, then plan walks that favor the nice ones and see how much extra time each option adds.
 
