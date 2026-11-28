@@ -107,7 +107,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   </div>
 
   <div id="routeUI">
-    <p class="sub more" id="routeHelp">Tap a start, then an end. You'll get the fastest walk and the nicest walk within +10%, +25% and +50% extra time.</p>
+    <p class="sub more" id="routeHelp">Tap a start, then an end. You'll get the fastest walk and the nicest walk within +10%, +25% and +50% extra time. The map only shows your own ratings; everyone's ratings shape the routes but aren't drawn on the map.</p>
     <div class="steps" style="margin-top:8px">
       <span class="pin"><span class="dot"></span><span id="labA">Tap a start</span></span>
       <span class="pin"><span class="dot b"></span><span id="labB">then an end</span></span>
@@ -134,11 +134,11 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   </div>
 
   <div class="row">
-    <label class="toggle"><input type="checkbox" id="demo" checked> Demo scores <span class="demo-flag">made up</span></label>
+    <label class="toggle"><input type="checkbox" id="demo" checked> Demo community scores <span class="demo-flag">made up</span></label>
     <button id="reset" type="button">Clear route</button>
   </div>
   <div class="legend more">
-    <span>Meh <span class="ramp"><i style="background:var(--s0)"></i><i style="background:var(--s1)"></i><i style="background:var(--s2)"></i><i style="background:var(--s3)"></i><i style="background:var(--s4)"></i></span> Great</span>
+    <span>Your ratings: meh <span class="ramp"><i style="background:var(--s0)"></i><i style="background:var(--s1)"></i><i style="background:var(--s2)"></i><i style="background:var(--s3)"></i><i style="background:var(--s4)"></i></span> great</span>
     <span><span class="sw" style="background:var(--route)"></span>Chosen</span>
     <span><span class="sw dash"></span>Fastest</span>
   </div>
@@ -168,31 +168,22 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   try { mine = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { mine = {}; }
   const saveMine = () => { try { localStorage.setItem(STORE, JSON.stringify(mine)); } catch {} };
 
-  // ---------- made-up scores ----------
-  // Bumps over neighborhoods many people find pleasant, penalties for big roads, plus noise.
-  // This is placeholder data to show how routing behaves, not a claim about any street.
-  const SPOTS = [
-    [40.6960, -73.9950, 0.40, 900],  // Brooklyn Heights
-    [40.6720, -73.9790, 0.30, 1200], // Park Slope
-    [40.6890, -73.9740, 0.30, 700],  // Fort Greene
-    [40.6602, -73.9690, 0.45, 1300], // Prospect Park
-    [40.6830, -73.9960, 0.30, 800],  // Cobble Hill / Carroll Gardens
-    [40.6420, -73.9640, 0.30, 900],  // Ditmas Park
-    [40.6820, -73.9420, 0.25, 900],  // Bed-Stuy brownstones
-    [40.7030, -73.9880, 0.25, 500],  // DUMBO
-    [40.7220, -73.9510, 0.20, 900],  // Greenpoint
-  ];
-  const KIND = { primary: 0.18, primary_link: 0.15, secondary: 0.3, secondary_link: 0.25, tertiary: 0.42, tertiary_link: 0.4,
-    residential: 0.5, living_street: 0.65, unclassified: 0.4, service: 0.3, track: 0.5,
-    footway: 0.68, path: 0.72, pedestrian: 0.7, steps: 0.5, cycleway: 0.6 };
+  // ---------- made-up community scores ----------
+  // Placeholder data for trying the routing. Street type plus random patches placed
+  // uniformly over Brooklyn, so the pattern does not follow any real neighborhood.
+  const KIND = { primary: 0.3, primary_link: 0.3, secondary: 0.38, secondary_link: 0.35, tertiary: 0.45, tertiary_link: 0.45,
+    residential: 0.5, living_street: 0.6, unclassified: 0.45, service: 0.4, track: 0.5,
+    footway: 0.6, path: 0.62, pedestrian: 0.6, steps: 0.5, cycleway: 0.55 };
   function hash(i) { let x = (i + 1) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) / 4294967296; }
+  const PATCHES = Array.from({ length: 90 }, (_, i) => [
+    40.57 + hash(1000 + i) * 0.16, -74.04 + hash(2000 + i) * 0.19, (hash(3000 + i) - 0.5) * 0.7, 250 + hash(4000 + i) * 450]);
   function fakeScore(s, i, lon, lat) {
     let v = KIND[s.kind] ?? 0.45;
-    for (const [la, lo, amp, r] of SPOTS) {
+    for (const [la, lo, amp, r] of PATCHES) {
       const d = Math.hypot((lat - la) * 110540, (lon - lo) * kx * 111320);
-      v += amp * Math.exp(-(d * d) / (2 * r * r));
+      if (d < 3 * r) v += amp * Math.exp(-(d * d) / (2 * r * r));
     }
-    v += (hash(i) - 0.5) * 0.25;
+    v += (hash(i) - 0.5) * 0.3;
     return Math.max(0, Math.min(1, v));
   }
 
@@ -206,9 +197,12 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     buildBins();
   }
   function binOf(v) { return v < 0.25 ? 0 : v < 0.42 ? 1 : v < 0.58 ? 2 : v < 0.75 ? 3 : 4; }
+  let allPath = null, mineBins = null;
   function buildBins() {
-    bins = [0, 1, 2, 3, 4].map(() => new Path2D());
-    for (let i = 0; i < segs.length; i++) addSeg(bins[binOf(score[i])], i);
+    if (!allPath) { allPath = new Path2D(); for (let i = 0; i < segs.length; i++) addSeg(allPath, i); }
+    mineBins = [0, 1, 2, 3, 4].map(() => new Path2D());
+    for (let i = 0; i < segs.length; i++) if (segs[i].key in mine) addSeg(mineBins[binOf(mine[segs[i].key])], i);
+    bins = true;
   }
 
   // ---------- drawing ----------
@@ -236,11 +230,10 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const px = v => v / view.s;
     const w = Math.min(2.6, Math.max(0.7, view.s * 4));
-    const colored = $('demo').checked || Object.keys(mine).length > 0;
-    const order = [2, 1, 3, 0, 4];
-    for (const b of order) {
-      ctx.strokeStyle = colored ? css('--s' + b) : css('--street');
-      ctx.lineWidth = px(w * (b === 2 ? 0.8 : 1.15)); ctx.stroke(bins[b]);
+    // Everyone else's scores are never painted on the map; only your own ratings are.
+    ctx.strokeStyle = css('--street'); ctx.lineWidth = px(w * 0.8); ctx.stroke(allPath);
+    for (const b of [0, 1, 2, 3, 4]) {
+      ctx.strokeStyle = css('--s' + b); ctx.lineWidth = px(w * 2.2); ctx.stroke(mineBins[b]);
     }
     if (options.length) {
       const fast = options[0];
@@ -252,7 +245,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     }
     if (picked >= 0) {
       ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath([picked])); ctx.globalAlpha = 1;
-      ctx.strokeStyle = css('--s' + binOf(score[picked])); ctx.lineWidth = px(5); ctx.stroke(routePath([picked]));
+      ctx.strokeStyle = segs[picked].key in mine ? css('--s' + binOf(mine[segs[picked].key])) : css('--fg'); ctx.lineWidth = px(5); ctx.stroke(routePath([picked]));
     }
     for (const [pt, hollow] of [[A, false], [B, true]]) {
       if (pt == null) continue;
@@ -430,7 +423,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     const ft = Math.round(s.len * 3.281);
     $('rInfo').textContent = v !== undefined
       ? `You rated this block. Routes now use your rating here.`
-      : `${ft} ft block. ${$('demo').checked ? `Demo score: ${demoScore[picked] < 0.42 ? 'meh' : demoScore[picked] < 0.58 ? 'okay' : 'nice'}.` : 'Not rated yet.'}`;
+      : `${ft} ft block. You haven't rated it.`;
     r.hidden = false;
   }
   function updateMine() {
