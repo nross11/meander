@@ -67,7 +67,6 @@ h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin
 .bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; width: 64px; }
 .bar i { display: block; height: 100%; background: var(--s4); }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.panel.min .more, .panel.min .opt[aria-pressed="false"] { display: none; }
 .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
 button { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
@@ -91,6 +90,18 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 .nblist button[aria-pressed="true"] { background: var(--chip); font-weight: 600; }
 .nblist button span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
+.where { display: flex; flex-direction: column; gap: 6px; position: relative; }
+.field { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--bg); }
+.field:focus-within { border-color: var(--route); box-shadow: 0 0 0 1px var(--route); }
+.field input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; padding: 9px 0; outline: none; }
+.field input::-webkit-search-cancel-button { cursor: pointer; }
+.sugg { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+.sugg button { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); text-align: left; padding: 8px 10px; display: flex; flex-direction: column; gap: 1px; }
+.sugg button:last-child { border-bottom: 0; }
+.sugg button:hover, .sugg button.act { background: var(--chip); }
+.sugg button small { color: var(--muted); font-size: 11.5px; }
+.sugg .none { padding: 8px 10px; font-size: 12.5px; color: var(--muted); }
+.sechead { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; font-size: 12.5px; font-weight: 600; }
 button.link { border: 1px solid var(--line); background: var(--chip); color: var(--fg); font-weight: 500; font-size: 12.5px;
   padding: 6px 12px; border-radius: 999px; align-self: flex-start; transition: background .15s, border-color .15s; }
 button.link:hover:not(:disabled) { border-color: var(--muted); }
@@ -128,16 +139,17 @@ button.link.danger { color: var(--s0); }
 <canvas id="map" aria-label="Map of Brooklyn's walkable streets: blue until you rate them, then colored by your rating"></canvas>
 
 <section class="panel" id="panel" aria-live="polite">
-  <div class="head"><h1>Street Mapper</h1><button id="fold" type="button" class="link" aria-expanded="true">Hide</button></div>
+  <div class="head"><h1>Street Mapper</h1></div>
   <div class="tabs" role="group" aria-label="Mode">
     <button id="modeRoute" type="button" aria-pressed="true">Plan a walk</button>
     <button id="modeRate" type="button" aria-pressed="false">Rate streets</button>
   </div>
 
   <div id="routeUI" class="stack">
-    <div class="steps">
-      <span class="pin"><span class="dot"></span><span id="labA">Tap a start</span></span>
-      <span class="pin"><span class="dot b"></span><span id="labB">then an end</span></span>
+    <div class="where">
+      <label class="field"><span class="dot"></span><input id="inA" type="search" placeholder="Start: search or tap the map" autocomplete="off" enterkeyhint="search" aria-label="Start"></label>
+      <label class="field"><span class="dot b"></span><input id="inB" type="search" placeholder="Destination" autocomplete="off" enterkeyhint="search" aria-label="Destination"></label>
+      <div class="sugg" id="sugg" role="listbox" hidden></div>
     </div>
     <div class="opts" id="opts" hidden></div>
     <p class="note" id="rNote" hidden></p>
@@ -165,19 +177,22 @@ button.link.danger { color: var(--s0); }
         <button id="unrate" type="button" class="link quiet danger" hidden>Remove</button>
       </div>
     </div>
-    <div class="prog more">
-      <div class="ptop"><span>Brooklyn</span><span id="myPct">0%</span></div>
-      <div class="bar"><i id="myBar"></i></div>
+    <div class="sechead"><span>Your progress</span><button id="progToggle" type="button" class="link quiet" aria-expanded="true" aria-controls="progBody">Hide</button></div>
+    <div id="progBody" class="stack">
+      <div class="prog">
+        <div class="ptop"><span>Brooklyn</span><span id="myPct">0%</span></div>
+        <div class="bar"><i id="myBar"></i></div>
+      </div>
+      <div class="prog" id="nbRow" hidden>
+        <div class="ptop"><span id="nbName">–</span><span id="nbPct">0%</span></div>
+        <div class="bar"><i id="nbBar"></i></div>
+      </div>
+      <div class="row"><button id="nbToggle" type="button" class="link" aria-expanded="false" disabled>Neighborhoods</button><button id="nbSort" type="button" class="link quiet" hidden>Sort: A–Z</button></div>
+      <div id="nbList" class="nblist" hidden></div>
     </div>
-    <div class="prog more" id="nbRow" hidden>
-      <div class="ptop"><span id="nbName">–</span><span id="nbPct">0%</span></div>
-      <div class="bar"><i id="nbBar"></i></div>
-    </div>
-    <div class="row more"><button id="nbToggle" type="button" class="link" aria-expanded="false" disabled>Neighborhoods</button><button id="nbSort" type="button" class="link quiet" hidden>Sort: A–Z</button></div>
-    <div id="nbList" class="nblist more" hidden></div>
   </div>
 
-  <div class="foot more">
+  <div class="foot">
     <label class="toggle"><input type="checkbox" id="demo" checked> Demo data <span class="demo-flag">made up</span></label>
     <span id="status">Loading…</span>
     <span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></span>
@@ -529,10 +544,129 @@ button.link.danger { color: var(--s0); }
   $('modeRoute').addEventListener('click', () => setMode('route'));
   $('modeRate').addEventListener('click', () => setMode('rate'));
   $('demo').addEventListener('change', () => { refreshScores(); showRater(); if (A != null && B != null) plan(); draw(); });
-  $('reset').addEventListener('click', () => { A = B = null; options = []; $('labA').textContent = 'Tap a start'; $('labB').textContent = 'then an end'; showOptions(); });
+  $('reset').addEventListener('click', () => { A = B = null; options = []; $('inA').value = ''; $('inB').value = ''; closeSugg(); showOptions(); });
 
-  function fold(min) { $('panel').classList.toggle('min', min); $('fold').textContent = min ? 'Show' : 'Hide'; $('fold').setAttribute('aria-expanded', String(!min)); }
-  $('fold').addEventListener('click', () => fold(!$('panel').classList.contains('min')));
+  // ---------- start and destination: search or tap ----------
+  function setEnd(which, node, label) {
+    if (which === 'A') A = node; else B = node;
+    $(which === 'A' ? 'inA' : 'inB').value = label;
+    // Picking only a destination starts from your location when you're in Brooklyn.
+    if (which === 'B' && A == null && me && me.inBk) { A = nearestNode(me.x, me.y); $('inA').value = 'My location'; }
+    if (A != null && B != null) plan(); else { options = []; showOptions(); }
+    if (A != null && B != null) fitRoute();
+  }
+  function fitRoute() {
+    if (!options.length) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const o of options) for (const e of o.segs) { const c = segs[e].c; for (let j = 0; j < c.length; j += 2) { x0 = Math.min(x0, c[j]); x1 = Math.max(x1, c[j]); y0 = Math.min(y0, c[j + 1]); y1 = Math.max(y1, c[j + 1]); } }
+    const pad = 60;
+    const panelW = W < 600 ? 0 : 392, panelH = W < 600 ? $('panel').offsetHeight + 24 : 0;
+    const aw = W - panelW - 2 * pad, ah = H - panelH - 2 * pad;
+    const sc = Math.min(aw / Math.max(1, x1 - x0), ah / Math.max(1, y1 - y0), 3);
+    view.s = sc; view.x = panelW + pad + aw / 2 - sc * (x0 + x1) / 2; view.y = panelH + pad + ah / 2 - sc * (y0 + y1) / 2;
+    draw();
+  }
+
+  // Street and intersection search runs on the map data in this page. Addresses also go to
+  // NYC Planning's public GeoSearch service (only the text you type is sent).
+  const ABBR = { st: 'street', str: 'street', ave: 'avenue', av: 'avenue', pl: 'place', rd: 'road', blvd: 'boulevard', pkwy: 'parkway', pky: 'parkway',
+    dr: 'drive', ln: 'lane', ct: 'court', ter: 'terrace', sq: 'square', hwy: 'highway', e: 'east', w: 'west', n: 'north', s: 'south' };
+  const norm = t => t.toLowerCase().replace(/[.,']/g, ' ').trim().split(/\s+/)
+    .map((w, i, a) => (w === 'st' && i === 0 && a.length > 1) ? 'saint' : (ABBR[w] || w)).join(' ');
+  let nameIdx = null;
+  function buildNameIdx() {
+    nameIdx = new Map();
+    segs.forEach(sg => { if (!sg.name) return; const k = norm(sg.name);
+      let e = nameIdx.get(k); if (!e) nameIdx.set(k, e = { name: sg.name, nodes: new Set() }); e.nodes.add(sg.a); e.nodes.add(sg.b); });
+  }
+  function matchNames(q) {
+    const out = [];
+    for (const [k, e] of nameIdx) { const i = k.indexOf(q); if (i === 0 || (i > 0 && k[i - 1] === ' ')) out.push([k.length + (i ? 50 : 0), e]); }
+    return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  }
+  function localSearch(text) {
+    if (!nameIdx) buildNameIdx();
+    const parts = text.split(/\s*(?:&|@|\/|\band\b)\s*/i).map(norm).filter(Boolean);
+    if (!parts.length) return [];
+    if (parts.length >= 2) {
+      const out = [];
+      for (const e1 of matchNames(parts[0]).slice(0, 4)) for (const e2 of matchNames(parts[1]).slice(0, 4)) {
+        if (e1 === e2) continue;
+        for (const n of e1.nodes) if (e2.nodes.has(n)) { out.push({ label: `${e1.name} & ${e2.name}`, sub: 'Intersection', node: n }); break; }
+        if (out.length >= 4) return out;
+      }
+      return out;
+    }
+    return matchNames(parts[0]).slice(0, 3).map(e => {
+      const ns = [...e.nodes]; return { label: e.name, sub: 'Street', node: ns[Math.floor(ns.length / 2)] };
+    });
+  }
+  let geoCtl = null;
+  async function addressSearch(text) {
+    if (geoCtl) geoCtl.abort();
+    geoCtl = new AbortController();
+    try {
+      const r = await fetch('https://geosearch.planninglabs.nyc/v2/autocomplete?text=' + encodeURIComponent(text), { signal: geoCtl.signal });
+      const d = await r.json();
+      return (d.features || []).filter(f => {
+        const [lon, lat] = f.geometry.coordinates; const b = f.properties.borough;
+        return (!b || b === 'Brooklyn') && lon > -74.06 && lon < -73.83 && lat > 40.56 && lat < 40.74;
+      }).slice(0, 4).map(f => {
+        const [lon, lat] = f.geometry.coordinates, [x, y] = P(lon, lat);
+        return { label: f.properties.name || f.properties.label, sub: f.properties.neighbourhood || 'Brooklyn', x, y };
+      });
+    } catch { return null; }
+  }
+  let active = null, searchT = 0, searchSeq = 0;
+  function closeSugg() { $('sugg').hidden = true; $('sugg').innerHTML = ''; }
+  function showSugg(items, note) {
+    const box = $('sugg'); box.innerHTML = '';
+    for (const it of items) {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'option');
+      b.innerHTML = `<span></span><small></small>`; b.firstChild.textContent = it.label; b.lastChild.textContent = it.sub || '';
+      b.addEventListener('pointerdown', e => e.preventDefault());   // keep focus so the list doesn't vanish first
+      b.addEventListener('click', () => pick(it));
+      box.appendChild(b);
+    }
+    if (note) { const p = document.createElement('div'); p.className = 'none'; p.textContent = note; box.appendChild(p); }
+    box.hidden = !box.childNodes.length;
+  }
+  function pick(it) {
+    if (!bins || !active) return;
+    const node = it.node != null ? it.node : it.me ? nearestNode(me.x, me.y) : nearestNode(it.x, it.y);
+    if (node < 0) return;
+    const which = active === 'inA' ? 'A' : 'B';
+    closeSugg(); $(active).blur();
+    setEnd(which, node, it.label);
+  }
+  function runSearch() {
+    const text = $(active).value.trim(), seq = ++searchSeq;
+    const mineItem = me && me.inBk ? [{ label: 'My location', sub: 'Where you are now', me: true }] : [];
+    if (text.length < 2) { showSugg(mineItem); return; }
+    const local = bins ? localSearch(text) : [];
+    showSugg(local, local.length ? '' : 'Searching…');
+    if (!/\d/.test(text) && local.length >= 3) return;   // street names are enough; skip the address lookup
+    addressSearch(text).then(addr => {
+      if (seq !== searchSeq) return;
+      const all = local.concat(addr || []);
+      showSugg(all, all.length ? '' : addr === null ? "Couldn't search addresses right now. Try a street or intersection." : 'No matches in Brooklyn.');
+    });
+  }
+  for (const id of ['inA', 'inB']) {
+    const el = $(id);
+    el.addEventListener('focus', () => { active = id; runSearch(); });
+    el.addEventListener('input', () => { active = id; clearTimeout(searchT); searchT = setTimeout(runSearch, 200); });
+    el.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('inA') && document.activeElement !== $('inB')) closeSugg(); }, 150));
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') { const first = $('sugg').querySelector('button'); if (first) first.click(); } if (e.key === 'Escape') { closeSugg(); el.blur(); } });
+  }
+
+  // Hide/Show for the progress section only; remembered in this browser.
+  function setProgHidden(h) {
+    $('progBody').hidden = h; $('progToggle').textContent = h ? 'Show' : 'Hide'; $('progToggle').setAttribute('aria-expanded', String(!h));
+    try { localStorage.setItem('street-mapper:progress-hidden', h ? '1' : ''); } catch {}
+  }
+  try { if (localStorage.getItem('street-mapper:progress-hidden')) setProgHidden(true); } catch {}
+  $('progToggle').addEventListener('click', () => setProgHidden(!$('progBody').hidden));
   // ---------- neighborhoods: your completion per area ----------
   // Boundaries are NYC Planning's 2010 Neighborhood Tabulation Areas; some join several neighborhoods.
   let nbSortDone = true;
@@ -592,7 +726,7 @@ button.link.danger { color: var(--s0); }
     nbSel = j;
     if (zoom && j >= 0) {
       const [x0, y0, x1, y1] = nbBox[j];
-      if (W < 600) { fit(x0, y0, x1, y1); fold(true); }
+      if (W < 600) { fit(x0, y0, x1, y1); $('nbList').hidden = true; $('nbSort').hidden = true; $('nbToggle').setAttribute('aria-expanded', 'false'); }
       else { // keep the area clear of the panel on the left
         const left = 400, sc = Math.min((W - left - 40) / (x1 - x0), (H - 80) / (y1 - y0));
         view.s = sc; view.x = left + (W - left) / 2 - sc * (x0 + x1) / 2; view.y = H / 2 - sc * (y0 + y1) / 2;
@@ -629,7 +763,7 @@ button.link.danger { color: var(--s0); }
     const ok = pos => {
       const { longitude: lon, latitude: lat, accuracy } = pos.coords;
       const [x, y] = P(lon, lat);
-      me = { x, y, acc: accuracy };
+      me = { x, y, acc: accuracy, inBk: lon > -74.06 && lon < -73.83 && lat > 40.56 && lat < 40.74 };
       $('locate').setAttribute('aria-pressed', 'true');
       const inBk = lon > -74.06 && lon < -73.83 && lat > 40.56 && lat < 40.74;
       locMsg(inBk ? '' : "You're outside Brooklyn. The map only covers Brooklyn for now.");
@@ -649,7 +783,6 @@ button.link.danger { color: var(--s0); }
 
   function tap(sx, sy) {
     if (!bins) return;
-    if (window.innerWidth < 600) fold(true);
     const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s;
     if (mode === 'rate') {
       picked = nearestSeg(x, y, 30 / view.s + 15);
@@ -657,8 +790,10 @@ button.link.danger { color: var(--s0); }
       showRater(); draw(); return;
     }
     const n = nearestNode(x, y); if (n < 0) return;
-    if (A == null || B != null) { A = n; B = null; options = []; $('labA').textContent = streetAt(n); $('labB').textContent = 'then an end'; showOptions(); }
-    else { B = n; $('labB').textContent = streetAt(n); plan(); }
+    closeSugg();
+    if (A == null) setEnd('A', n, streetAt(n));
+    else if (B == null) setEnd('B', n, streetAt(n));
+    else { B = null; $('inB').value = ''; setEnd('A', n, streetAt(n)); }
   }
 
   // pan, zoom, tap
