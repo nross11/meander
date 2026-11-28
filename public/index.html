@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Street Mapper</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one-screen map; a compact control card floats top-left. Streets are colored by score. */
+:root {
+  padding-top: env(safe-area-inset-top, 0px);
+  --bg: #eef0ec;
+  --street: #8fb0d8;      /* not rated by you yet: blue, to fill in */
+  --s0: #c4553a;          /* meh */
+  --s1: #d27f3c;
+  --s2: #d9a72e;          /* nice */
+  --s3: #7fa94a;
+  --s4: #1f8a5a;          /* great */
+  --route: #7b3fd1;       /* chosen walk */
+  --fast: #1d221e;        /* fastest walk, dashed */
+  --me: #1a73e8;          /* your location */
+  --fg: #1d221e;
+  --muted: #5d665f;
+  --card: #ffffffee;
+  --line: #d6dbd4;
+  --chip: #f3f5f2;
+  --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --street: #3a5a85; --s0: #e0674a; --s1: #e08b4c; --s2: #e6b84a; --s3: #8cbf5a; --s4: #36c486;
+  --route: #c09bff; --me: #4c8dff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --street: #3a5a85; --s0: #e0674a; --s1: #e08b4c; --s2: #e6b84a; --s3: #8cbf5a; --s4: #36c486;
+  --route: #c09bff; --me: #4c8dff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark }
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; margin: 0; }
+#map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
+.panel {
+  position: fixed; z-index: 2;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: max(16px, env(safe-area-inset-left, 0px));
+  width: min(360px, calc(100% - 32px));
+  max-height: calc(100% - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding-block: 14px; padding-inline: 16px;
+  display: flex; flex-direction: column; gap: 10px;
+  backdrop-filter: blur(6px); box-sizing: border-box;
+}
+.panel > * { flex-shrink: 0;
+}
+h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 0; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tabs button { border: 0; border-radius: 0; padding: 8px; font-weight: 500; }
+.tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.steps { display: flex; gap: 8px; font-size: 12.5px; align-items: center; flex-wrap: wrap; }
+.pin { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); max-width: 100%; }
+.pin span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--route); flex: none; }
+.dot.b { background: transparent; border: 2px solid var(--route); width: 7px; height: 7px; }
+.opts { display: flex; flex-direction: column; gap: 6px; }
+.opt[aria-pressed="true"] { border-color: var(--route); box-shadow: inset 0 0 0 1px var(--route); }
+.bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; width: 64px; }
+.bar i { display: block; height: 100%; background: var(--s4); }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
+button { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
+.row { display: flex; gap: 8px; justify-content: flex-start; align-items: center; flex-wrap: wrap; }
+.toggle input { width: 16px; height: 16px; accent-color: var(--s4); }
+.rater { display: flex; flex-direction: column; gap: 10px; }
+.rater .name { font-family: var(--font-display); font-weight: 600; font-size: 16px; }
+.locate { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+  width: 48px; height: 48px; border-radius: 24px; border: 1px solid var(--line); padding: 0; display: grid; place-items: center; background: var(--card); color: var(--me); box-shadow: 0 1px 4px #0003; }
+.locate[aria-pressed="true"] { background: var(--me); color: #fff; }
+.locmsg { position: fixed; z-index: 3; right: 76px; bottom: calc(env(safe-area-inset-bottom, 0px) + 46px); margin: 0; max-width: 240px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--fg); }
+.prog { display: flex; flex-direction: column; gap: 3px; }
+.prog .ptop { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; }
+.prog .ptop span:last-child { font-variant-numeric: tabular-nums; }
+.prog .bar { height: 6px; border-radius: 3px; background: var(--street); overflow: hidden; width: 100%; }
+.prog .bar i { display: block; height: 100%; width: 0; min-width: 0; background: var(--s4); }
+.nblist { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.nblist button { display: flex; justify-content: space-between; gap: 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; padding: 7px 10px; }
+.nblist button:last-child { border-bottom: 0; }
+.nblist button[aria-pressed="true"] { background: var(--chip); font-weight: 600; }
+.nblist button span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.where { display: flex; flex-direction: column; gap: 6px; position: relative; }
+.field { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--bg); }
+.field:focus-within { border-color: var(--route); box-shadow: 0 0 0 1px var(--route); }
+.field input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; padding: 9px 0; outline: none; }
+.field input::-webkit-search-cancel-button { cursor: pointer; }
+.sugg { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+.sugg button { border: 0; border-radius: 0; border-bottom: 1px solid var(--line); text-align: left; padding: 8px 10px; display: flex; flex-direction: column; gap: 1px; }
+.sugg button:last-child { border-bottom: 0; }
+.sugg button:hover, .sugg button.act { background: var(--chip); }
+.sugg button small { color: var(--muted); font-size: 11.5px; }
+.sugg .none { padding: 8px 10px; font-size: 12.5px; color: var(--muted); }
+.sechead { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; font-size: 12.5px; font-weight: 600; }
+button.link { border: 1px solid var(--line); background: var(--chip); color: var(--fg); font-weight: 500; font-size: 12.5px;
+  padding: 6px 12px; border-radius: 999px; align-self: flex-start; transition: background .15s, border-color .15s; }
+button.link:hover:not(:disabled) { border-color: var(--muted); }
+button.link:active:not(:disabled) { transform: translateY(1px); }
+button.link:disabled { opacity: .5; cursor: default; }
+button.link.quiet { background: transparent; }
+button.link.danger { color: var(--s0); }
+.head button.link { padding: 4px 10px; font-size: 12px; }
+.opt { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; width: 100%; }
+.opt .t { font-family: var(--font-display); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; }
+.opt .t small { font-family: var(--font-body); font-weight: 500; font-size: 12.5px; color: var(--muted); margin-left: 8px; }
+.opt .sc { font-family: var(--font-display); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+.opt .sc span { color: var(--s2); margin-left: 2px; }
+.comm { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 14px; align-items: end; }
+.comm .avg { font-family: var(--font-display); font-weight: 600; font-size: 34px; line-height: 1; grid-row: 1 / 3; }
+.comm .avg .st { color: var(--s2); font-size: 22px; margin-left: 2px; }
+.comm .hist { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; align-items: end; height: 30px; }
+.comm .hist i { display: block; background: var(--muted); opacity: 0.45; border-radius: 2px 2px 0 0; min-height: 2px; }
+.comm .cnum { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.comm.none .avg { font-size: 15px; color: var(--muted); font-weight: 500; }
+.yours { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 8px; }
+.yours .lbl { font-size: 12px; color: var(--muted); }
+.rate5 { display: flex; gap: 2px; }
+.rate5 button { border: 0; padding: 0 2px; font-size: 28px; line-height: 1; color: var(--line); background: none; }
+.rate5 button.on { color: var(--sel); }
+button.primary { background: var(--route); color: #fff; border: 0; border-radius: 999px; padding: 8px 22px; font-weight: 600; font-size: 14px; }
+button.primary:active { transform: translateY(1px); }
+body.going .panel { display: none; }
+.gotop { position: fixed; z-index: 4; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 16px; right: 16px; display: flex; gap: 8px; align-items: center;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: 0 1px 6px #0002; max-width: 480px; margin: 0 auto; }
+.gostat { flex: 1; display: flex; flex-direction: column; }
+.gostat b { font-family: var(--font-display); font-size: 18px; }
+.gostat small { font-size: 12px; color: var(--muted); }
+.gostat small.off { color: var(--s0); font-weight: 600; }
+#go3d[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.gobar { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); max-width: 480px; margin: 0 auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 6px #0002; }
+.gobar .rate5 button { font-size: 36px; }
+body.going .locate { bottom: calc(env(safe-area-inset-bottom, 0px) + 250px); }
+body.going .locmsg { bottom: calc(env(safe-area-inset-bottom, 0px) + 256px); }
+body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transform-origin: 50% 72%; }
+.foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.foot a { color: inherit; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.demo-flag { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--s0); }
+</style>
+</head>
+<body>
+<button id="locate" type="button" class="locate" aria-label="Show my location" title="Show my location"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+<p id="locMsg" class="locmsg" hidden></p>
+<div id="goTop" class="gotop" hidden>
+  <div class="gostat"><b id="goLeft">–</b><small id="goSub"></small></div>
+  <button id="go3d" type="button" class="link" aria-pressed="false" title="Tilted view that turns with you">3D</button>
+  <button id="goEnd" type="button" class="link danger">End</button>
+</div>
+<div id="goBar" class="gobar" hidden><div id="goSlot"></div><p class="note" id="goMsg" hidden></p></div>
+<canvas id="map" aria-label="Map of Brooklyn's walkable streets: blue until you rate them, then colored by your rating"></canvas>
+
+<section class="panel" id="panel" aria-live="polite">
+  <div class="head"><h1>Street Mapper</h1></div>
+  <div class="tabs" role="group" aria-label="Mode">
+    <button id="modeRoute" type="button" aria-pressed="true">Plan a walk</button>
+    <button id="modeRate" type="button" aria-pressed="false">Rate streets</button>
+  </div>
+
+  <div id="routeUI" class="stack">
+    <div class="where">
+      <label class="field"><span class="dot"></span><input id="inA" type="search" placeholder="Start: search or tap the map" autocomplete="off" enterkeyhint="search" aria-label="Start"></label>
+      <label class="field"><span class="dot b"></span><input id="inB" type="search" placeholder="Destination" autocomplete="off" enterkeyhint="search" aria-label="Destination"></label>
+      <div class="sugg" id="sugg" role="listbox" hidden></div>
+    </div>
+    <div class="opts" id="opts" hidden></div>
+    <p class="note" id="rNote" hidden></p>
+    <div class="row" id="routeBtns" hidden><button id="goBtn" type="button" class="primary">Go</button><button id="reset" type="button" class="link">Clear route</button></div>
+  </div>
+
+  <div id="rateUI" class="stack" hidden>
+    <p class="note" id="rateHint">Tap a street to rate it.</p>
+    <div class="rater" id="rater" hidden>
+      <div class="name" id="rName">–</div>
+      <div class="comm" id="rComm">
+        <div class="avg"><span id="cAvg">–</span><span class="st">★</span></div>
+        <div class="hist" id="cHist" aria-hidden="true"></div>
+        <div class="cnum" id="cNum"></div>
+      </div>
+      <div class="yours">
+        <span class="lbl">Your rating</span>
+        <div class="rate5" role="group" aria-label="Your rating, 1 to 5 stars">
+          <button type="button" data-v="0" aria-label="1 star" aria-pressed="false">★</button>
+          <button type="button" data-v="0.25" aria-label="2 stars" aria-pressed="false">★</button>
+          <button type="button" data-v="0.5" aria-label="3 stars" aria-pressed="false">★</button>
+          <button type="button" data-v="0.75" aria-label="4 stars" aria-pressed="false">★</button>
+          <button type="button" data-v="1" aria-label="5 stars" aria-pressed="false">★</button>
+        </div>
+        <button id="unrate" type="button" class="link quiet danger" hidden>Remove</button>
+      </div>
+    </div>
+    <div class="sechead"><span>Your progress</span><button id="progToggle" type="button" class="link quiet" aria-expanded="true" aria-controls="progBody">Hide</button></div>
+    <div id="progBody" class="stack">
+      <div class="prog">
+        <div class="ptop"><span>Brooklyn</span><span id="myPct">0%</span></div>
+        <div class="bar"><i id="myBar"></i></div>
+      </div>
+      <div class="prog" id="nbRow" hidden>
+        <div class="ptop"><span id="nbName">–</span><span id="nbPct">0%</span></div>
+        <div class="bar"><i id="nbBar"></i></div>
+      </div>
+      <div class="row"><button id="nbToggle" type="button" class="link" aria-expanded="false" disabled>Neighborhoods</button><button id="nbSort" type="button" class="link quiet" hidden>Sort: A–Z</button></div>
+      <div id="nbList" class="nblist" hidden></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <label class="toggle"><input type="checkbox" id="demo" checked> Demo data <span class="demo-flag">made up</span></label>
+    <span id="status">Loading…</span>
+    <span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></span>
+  </div>
+</section>
+
+<script>
+(() => {
+  const WALK_MS = 1.35;               // about 3 mph
+  const LAMBDAS = [0, 0.3, 0.7, 1.2, 2, 3.5, 6, 10];
+  const MAX_EXTRA = 0.5;               // nicer routes may take up to +50% time
+  const STORE = "street-mapper:my-ratings:v1";
+
+  const canvas = document.getElementById('map');
+  const ctx = canvas.getContext('2d');
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const $ = id => document.getElementById(id);
+  let W = 0, H = 0, dpr = 1;
+  const view = { s: 1, x: 0, y: 0 };
+  const kx = Math.cos(40.65 * Math.PI / 180);
+  const P = (lon, lat) => [lon * kx * 111320, -lat * 110540];
+
+  let segs, nodeX, nodeY, adj, score, demoScore, bins = null, totalLen = 0;
+  let mode = 'route', A = null, B = null, options = [], chosen = 0, picked = -1;
+  let mine = {};
+  try { mine = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { mine = {}; }
+  const saveMine = () => { try { localStorage.setItem(STORE, JSON.stringify(mine)); } catch {} };
+
+  // ---------- made-up community scores ----------
+  // Placeholder data for trying the routing. Street type plus random patches placed
+  // uniformly over Brooklyn, so the pattern does not follow any real neighborhood.
+  const KIND = { primary: 0.3, primary_link: 0.3, secondary: 0.38, secondary_link: 0.35, tertiary: 0.45, tertiary_link: 0.45,
+    residential: 0.5, living_street: 0.6, unclassified: 0.45, service: 0.4, track: 0.5,
+    footway: 0.6, path: 0.62, pedestrian: 0.6, steps: 0.5, cycleway: 0.55 };
+  function hash(i) { let x = (i + 1) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) / 4294967296; }
+  const PATCHES = Array.from({ length: 90 }, (_, i) => [
+    40.57 + hash(1000 + i) * 0.16, -74.04 + hash(2000 + i) * 0.19, (hash(3000 + i) - 0.5) * 0.7, 250 + hash(4000 + i) * 450]);
+  function fakeScore(s, i, lon, lat) {
+    let v = KIND[s.kind] ?? 0.45;
+    for (const [la, lo, amp, r] of PATCHES) {
+      const d = Math.hypot((lat - la) * 110540, (lon - lo) * kx * 111320);
+      if (d < 3 * r) v += amp * Math.exp(-(d * d) / (2 * r * r));
+    }
+    v += (hash(i) - 0.5) * 0.3;
+    v = 0.5 + (v - 0.45) * 1.8;   // spread across the whole 1-5 star range
+    return Math.max(0, Math.min(1, v));
+  }
+
+  // Made-up number of raters per block for the demo; about a quarter of blocks have none.
+  const communityCount = i => { const h = hash(i + 500000); return h < 0.25 ? 0 : 1 + Math.floor(((h - 0.25) / 0.75) ** 2 * 30); };
+  function currentScore(i) {
+    const k = segs[i].key;
+    if (k in mine) return mine[k];
+    return $('demo').checked ? demoScore[i] : 0.5;
+  }
+  function refreshScores() {
+    for (let i = 0; i < segs.length; i++) score[i] = currentScore(i);
+    buildBins();
+  }
+  // Ratings are stored 0..1: 1 star = 0, 2 = 0.25, 3 = 0.5, 4 = 0.75, 5 = 1. One color per star level.
+  function binOf(v) { return v < 0.125 ? 0 : v < 0.375 ? 1 : v < 0.625 ? 2 : v < 0.875 ? 3 : 4; }
+  const NICE = 0.74;   // "nice" = 4 stars or better
+  let allPath = null, mineBins = null;
+  function buildBins() {
+    if (!allPath) { allPath = new Path2D(); for (let i = 0; i < segs.length; i++) addSeg(allPath, i); }
+    mineBins = [0, 1, 2, 3, 4].map(() => new Path2D());
+    for (let i = 0; i < segs.length; i++) if (segs[i].key in mine) addSeg(mineBins[binOf(mine[segs[i].key])], i);
+    bins = true;
+  }
+
+  // ---------- drawing ----------
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    draw();
+  }
+  function fit(minx, miny, maxx, maxy) {
+    const s = Math.min(W / (maxx - minx), H / (maxy - miny)) * 0.92;
+    view.s = s; view.x = W / 2 - s * (minx + maxx) / 2; view.y = H / 2 - s * (miny + maxy) / 2 + (W < 600 ? 120 : 0);
+  }
+  function addSeg(p, i) {
+    const c = segs[i].c;
+    p.moveTo(c[0], c[1]);
+    for (let j = 2; j < c.length; j += 2) p.lineTo(c[j], c[j + 1]);
+  }
+  function routePath(list) { const p = new Path2D(); for (const i of list) addSeg(p, i); return p; }
+  function draw() {
+    if (!bins) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = css('--bg'); ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (go3d && me) ctx.setTransform(new DOMMatrix([dpr, 0, 0, dpr, 0, 0]).translate(W / 2, H * 0.62).rotate(-heading).scale(view.s).translate(-me.x, -me.y));
+    else ctx.setTransform(view.s * dpr, 0, 0, view.s * dpr, view.x * dpr, view.y * dpr);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const px = v => v / view.s;
+    const w = Math.min(2.6, Math.max(0.7, view.s * 4));
+    // Everyone else's scores are never painted on the map; only your own ratings are.
+    ctx.strokeStyle = css('--street'); ctx.lineWidth = px(w * 0.8); ctx.stroke(allPath);
+    for (const b of [0, 1, 2, 3, 4]) {
+      ctx.strokeStyle = css('--s' + b); ctx.lineWidth = px(w * 2.2); ctx.stroke(mineBins[b]);
+    }
+    if (nbAll && !going) {
+      ctx.strokeStyle = css('--muted'); ctx.globalAlpha = 0.35; ctx.lineWidth = px(1); ctx.stroke(nbAll); ctx.globalAlpha = 1;
+      if (nbSel >= 0) { ctx.setLineDash([px(5), px(4)]); ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(2); ctx.stroke(nbPaths[nbSel]); ctx.setLineDash([]); }
+    }
+    if (going) {
+      ctx.strokeStyle = css('--route'); ctx.lineWidth = px(7); ctx.stroke(routePath(options[chosen].segs));
+    } else if (options.length) {
+      const fast = options[0];
+      ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = css('--fast'); ctx.lineWidth = px(2.2); ctx.stroke(routePath(fast.segs));
+      ctx.setLineDash([]);
+      const c = options[chosen];
+      if (chosen !== 0 || options.length === 1) { ctx.strokeStyle = css('--route'); ctx.lineWidth = px(5); ctx.stroke(routePath(c.segs)); }
+      else { ctx.strokeStyle = css('--route'); ctx.lineWidth = px(5); ctx.stroke(routePath(c.segs)); }
+    }
+    if (picked >= 0) {
+      ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath([picked])); ctx.globalAlpha = 1;
+      ctx.strokeStyle = segs[picked].key in mine ? css('--s' + binOf(mine[segs[picked].key])) : css('--fg'); ctx.lineWidth = px(5); ctx.stroke(routePath([picked]));
+    }
+    for (const [pt, hollow] of [[A, false], [B, true]]) {
+      if (pt == null) continue;
+      ctx.beginPath(); ctx.arc(nodeX[pt], nodeY[pt], px(7), 0, Math.PI * 2);
+      ctx.fillStyle = hollow ? css('--bg') : css('--route'); ctx.fill();
+      ctx.lineWidth = px(3); ctx.strokeStyle = css('--route'); ctx.stroke();
+    }
+    if (me) {
+      ctx.beginPath(); ctx.arc(me.x, me.y, Math.max(me.acc, px(8)), 0, Math.PI * 2);
+      ctx.fillStyle = css('--me'); ctx.globalAlpha = 0.15; ctx.fill(); ctx.globalAlpha = 1;
+      if (going && headingKnown) {   // arrow pointing where you're walking
+        const r = px(11), a = heading * Math.PI / 180;
+        const pt = (ang, d) => [me.x + Math.sin(a + ang) * d, me.y - Math.cos(a + ang) * d];
+        ctx.beginPath(); ctx.moveTo(...pt(0, r)); ctx.lineTo(...pt(2.5, r * 0.85)); ctx.lineTo(...pt(Math.PI, r * 0.35)); ctx.lineTo(...pt(-2.5, r * 0.85)); ctx.closePath();
+        ctx.fillStyle = css('--me'); ctx.fill(); ctx.lineWidth = px(2.5); ctx.strokeStyle = '#fff'; ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(me.x, me.y, px(7), 0, Math.PI * 2);
+        ctx.fillStyle = css('--me'); ctx.fill(); ctx.lineWidth = px(2.5); ctx.strokeStyle = '#fff'; ctx.stroke();
+      }
+    }
+  }
+
+  // ---------- data ----------
+  fetch('map_segments.json').then(r => r.json()).then(d => {
+    const key = new Map(); const xs = [], ys = [];
+    const nodeOf = (lon, lat) => {
+      const k = lon.toFixed(5) + ',' + lat.toFixed(5);
+      let id = key.get(k);
+      if (id === undefined) { id = xs.length; key.set(k, id); const [x, y] = P(lon, lat); xs.push(x); ys.push(y); }
+      return id;
+    };
+    segs = new Array(d.segments.length);
+    demoScore = new Float32Array(d.segments.length);
+    score = new Float32Array(d.segments.length);
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+    const edges = [];
+    d.segments.forEach((s, i) => {
+      const [ni, ki, len, flat] = s;
+      totalLen += len;
+      const c = new Float64Array(flat.length);
+      for (let j = 0; j < flat.length; j += 2) {
+        const [x, y] = P(flat[j], flat[j + 1]); c[j] = x; c[j + 1] = y;
+        if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+      }
+      const a = nodeOf(flat[0], flat[1]), b = nodeOf(flat[flat.length - 2], flat[flat.length - 1]);
+      // Key from rounded endpoints: stable for this map build. The server version will use OSM ids.
+      const k2 = [flat[0], flat[1], flat[flat.length - 2], flat[flat.length - 1]].map(v => v.toFixed(5)).join(',');
+      segs[i] = { c, len, name: d.names[ni], kind: d.kinds[ki], a, b, key: k2 };
+      const mid = Math.floor(flat.length / 4) * 2;
+      demoScore[i] = fakeScore(segs[i], i, flat[mid], flat[mid + 1]);
+      edges.push([a, b, len, i]);
+    });
+    nodeX = Float64Array.from(xs); nodeY = Float64Array.from(ys);
+    adj = Array.from({ length: xs.length }, () => []);
+    for (const [a, b, len, i] of edges) { adj[a].push(b, len, i); adj[b].push(a, len, i); }
+    buildGrids();
+    refreshScores(); updateMine(); loadNeighborhoods(); startLocating(false);
+    resize(); fit(minx, miny, maxx, maxy); draw();
+    $('status').textContent = '';
+  }).catch(() => { $('status').textContent = 'The street data did not load. Reload the page to try again.'; });
+
+  // ---------- lookups ----------
+  let ngrid, sgrid; const G = 60;
+  const cellKey = (x, y) => Math.floor(x / G) + ':' + Math.floor(y / G);
+  function buildGrids() {
+    ngrid = new Map(); sgrid = new Map();
+    for (let i = 0; i < nodeX.length; i++) {
+      if (!adj[i].length) continue;
+      const k = cellKey(nodeX[i], nodeY[i]); (ngrid.get(k) || ngrid.set(k, []).get(k)).push(i);
+    }
+    segs.forEach((s, i) => {
+      const seen = new Set();
+      for (let j = 0; j < s.c.length; j += 2) {
+        // also sample along long pieces so taps in mid-block hit
+        const x0 = s.c[j], y0 = s.c[j + 1];
+        const x1 = j + 2 < s.c.length ? s.c[j + 2] : x0, y1 = j + 2 < s.c.length ? s.c[j + 3] : y0;
+        const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / G));
+        for (let t = 0; t <= n; t++) {
+          const k = cellKey(x0 + (x1 - x0) * t / n, y0 + (y1 - y0) * t / n);
+          if (seen.has(k)) continue; seen.add(k); (sgrid.get(k) || sgrid.set(k, []).get(k)).push(i);
+        }
+      }
+    });
+  }
+  function nearestNode(x, y) {
+    let best = -1, bd = Infinity; const gx = Math.floor(x / G), gy = Math.floor(y / G);
+    for (let r = 0; r <= 6 && best < 0; r++)
+      for (let i = gx - r; i <= gx + r; i++) for (let j = gy - r; j <= gy + r; j++) {
+        const cell = ngrid.get(i + ':' + j); if (!cell) continue;
+        for (const n of cell) { const dd = (nodeX[n] - x) ** 2 + (nodeY[n] - y) ** 2; if (dd < bd) { bd = dd; best = n; } }
+      }
+    return best;
+  }
+  function distToSeg(px_, py, s) {
+    let best = Infinity; const c = s.c;
+    for (let j = 0; j + 3 < c.length; j += 2) {
+      const ax = c[j], ay = c[j + 1], bx = c[j + 2], by = c[j + 3];
+      const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((px_ - ax) * dx + (py - ay) * dy) / L)) : 0;
+      best = Math.min(best, Math.hypot(px_ - ax - t * dx, py - ay - t * dy));
+    }
+    return best;
+  }
+  function nearestSeg(x, y, maxMeters) {
+    let best = -1, bd = maxMeters; const gx = Math.floor(x / G), gy = Math.floor(y / G);
+    for (let i = gx - 1; i <= gx + 1; i++) for (let j = gy - 1; j <= gy + 1; j++) {
+      const cell = sgrid.get(i + ':' + j); if (!cell) continue;
+      for (const s of cell) { const dd = distToSeg(x, y, segs[s]); if (dd < bd) { bd = dd; best = s; } }
+    }
+    return best;
+  }
+
+  // ---------- routing ----------
+  function dijkstra(src, dst, lambda) {
+    const n = nodeX.length, dist = new Float64Array(n).fill(Infinity), prevE = new Int32Array(n).fill(-1), prevN = new Int32Array(n).fill(-1);
+    const heap = [[0, src]]; dist[src] = 0;
+    const push = it => { heap.push(it); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    while (heap.length) {
+      const [d, u] = pop();
+      if (d > dist[u]) continue;
+      if (u === dst) break;
+      const a = adj[u];
+      for (let k = 0; k < a.length; k += 3) {
+        const e = a[k + 2], nd = d + a[k + 1] * (1 + lambda * (1 - score[e]));
+        if (nd < dist[a[k]]) { dist[a[k]] = nd; prevN[a[k]] = u; prevE[a[k]] = e; push([nd, a[k]]); }
+      }
+    }
+    if (!isFinite(dist[dst])) return null;
+    const out = []; for (let v = dst; v !== src; v = prevN[v]) out.push(prevE[v]);
+    out.reverse();
+    let m = 0, good = 0, wsum = 0;
+    for (const e of out) { m += segs[e].len; wsum += segs[e].len * score[e]; if (score[e] >= NICE) good += segs[e].len; }
+    return { segs: out, meters: m, nice: m ? good / m : 0, avg: m ? wsum / m : 0.5 };
+  }
+  // Options: the fastest walk, the nicest walk within +50% time, and sometimes one in
+  // between that gets most of the gain for less time. Only routes that are clearly nicer.
+  function plan() {
+    const runs = LAMBDAS.map(l => dijkstra(A, B, l)).filter(Boolean);
+    if (!runs.length) { options = []; showOptions(); return; }
+    const fastest = runs[0], cap = fastest.meters * (1 + MAX_EXTRA) + 1;
+    const ok = runs.filter(r => r.meters <= cap).sort((a, b) => a.meters - b.meters);
+    const front = [];                       // each one longer and nicer than the last
+    for (const r of ok) if (!front.length || r.avg > front[front.length - 1].avg + 1e-6) front.push(r);
+    options = [fastest];
+    const best = front[front.length - 1];
+    const MIN_GAIN = 0.05;                  // 0.2 stars
+    if (best !== fastest && best.avg - fastest.avg >= MIN_GAIN) {
+      const mid = front.find(r => r !== fastest && r !== best && r.avg - fastest.avg >= (best.avg - fastest.avg) * 0.6);
+      if (mid && best.avg - mid.avg >= MIN_GAIN && (best.meters - mid.meters) / WALK_MS >= 120) options.push(mid);
+      options.push(best);
+    }
+    chosen = options.length - 1;
+    showOptions();
+  }
+  // Star display: scores run 0..1 inside the app; shown as 1..5 stars.
+  const stars = v => (1 + 4 * v).toFixed(1);
+  const fmtMin = m => { const v = Math.round(m / WALK_MS / 60); return v < 60 ? `${v} min` : `${Math.floor(v / 60)} h ${v % 60}`; };
+  function showOptions() {
+    const box = $('opts'); box.innerHTML = '';
+    const note = $('rNote');
+    $('routeBtns').hidden = A == null; $('goBtn').hidden = !options.length;
+    if (!options.length) { box.hidden = true; note.textContent = A != null && B != null ? 'No walkable connection between these points.' : ''; note.hidden = !note.textContent; draw(); return; }
+    const base = options[0].meters;
+    options.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-pressed', String(i === chosen));
+      const add = Math.max(1, Math.round((o.meters - base) / WALK_MS / 60));
+      b.innerHTML = `<span class="t">${fmtMin(o.meters)}<small>${i === 0 ? 'fastest' : '+' + add + ' min'}</small></span>
+        <span class="sc">${stars(o.avg)}<span>★</span></span>`;
+      b.addEventListener('click', () => { chosen = i; showOptions(); });
+      box.appendChild(b);
+    });
+    box.hidden = false;
+    note.textContent = options.length === 1 ? 'No nicer route within +50% time.' : '';
+    note.hidden = !note.textContent;
+    draw();
+  }
+
+  // ---------- rating ----------
+  function streetAt(node) {
+    const a = adj[node]; const seen = [];
+    for (let k = 2; k < a.length; k += 3) { const nm = segs[a[k]].name; if (nm && !seen.includes(nm)) seen.push(nm); }
+    return seen.slice(0, 2).join(' & ') || 'Unnamed path';
+  }
+  function showRater() {
+    const r = $('rater');
+    $('rateHint').hidden = picked >= 0;
+    if (picked < 0) { r.hidden = true; return; }
+    const s = segs[picked];
+    $('rName').textContent = s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street');
+    // Everyone else's rating for this one block, shown only when you tap it.
+    const n = $('demo').checked ? communityCount(picked) : 0;
+    const comm = $('rComm'); comm.classList.toggle('none', !n);
+    if (n) {
+      const avg = 1 + 4 * demoScore[picked];
+      $('cAvg').textContent = avg.toFixed(1);
+      const w = [1, 2, 3, 4, 5].map(k => Math.exp(-((k - avg) ** 2) / 1.2));
+      const top = Math.max(...w);
+      $('cHist').innerHTML = w.map(x => `<i style="height:${Math.round(100 * x / top)}%"></i>`).join('');
+      $('cNum').textContent = `${n} walker${n === 1 ? '' : 's'} · made-up demo`;
+    } else {
+      $('cAvg').textContent = 'No community ratings yet'; $('cHist').innerHTML = ''; $('cNum').textContent = '';
+    }
+    comm.querySelector('.avg .st').hidden = !n;
+    const v = mine[s.key];
+    document.querySelectorAll('.rate5 button').forEach(b => {
+      b.setAttribute('aria-pressed', String(v !== undefined && Number(b.dataset.v) === v));
+      b.classList.toggle('on', v !== undefined && Number(b.dataset.v) <= v + 1e-9);
+    });
+    r.style.setProperty('--sel', v !== undefined ? css('--s' + binOf(v)) : 'var(--fg)');
+    $('unrate').hidden = v === undefined;
+    r.hidden = false;
+  }
+  function updateMine() {
+    let done = 0;
+    for (const s of segs) if (s.key in mine) done += s.len;
+    const pct = totalLen ? 100 * done / totalLen : 0;
+    $('myPct').textContent = pctText(pct) + '%';
+    $('myBar').style.width = barWidth(pct);
+    updateNeighborhoods();
+  }
+  function rate(v) {
+    if (picked < 0) return;
+    const k = segs[picked].key;
+    if (v === undefined) delete mine[k]; else mine[k] = v;
+    saveMine(); score[picked] = currentScore(picked); buildBins(); updateMine(); showRater(); draw();
+  }
+  document.querySelectorAll('.rate5 button').forEach(b => b.addEventListener('click', () => rate(Number(b.dataset.v))));
+  $('unrate').addEventListener('click', () => rate(undefined));
+
+  // ---------- modes and controls ----------
+  function setMode(m) {
+    mode = m;
+    $('modeRoute').setAttribute('aria-pressed', String(m === 'route'));
+    $('modeRate').setAttribute('aria-pressed', String(m === 'rate'));
+    $('routeUI').hidden = m !== 'route'; $('rateUI').hidden = m !== 'rate';
+    if (m === 'route') { picked = -1; if (A != null && B != null) plan(); }
+    showRater(); draw();
+  }
+  $('modeRoute').addEventListener('click', () => setMode('route'));
+  $('modeRate').addEventListener('click', () => setMode('rate'));
+  $('demo').addEventListener('change', () => { refreshScores(); showRater(); if (A != null && B != null) plan(); draw(); });
+  $('reset').addEventListener('click', () => { A = B = null; options = []; $('inA').value = ''; $('inB').value = ''; closeSugg(); showOptions(); });
+
+  // ---------- start and destination: search or tap ----------
+  function setEnd(which, node, label) {
+    if (which === 'A') A = node; else B = node;
+    $(which === 'A' ? 'inA' : 'inB').value = label;
+    // Picking only a destination starts from your location when you're in Brooklyn.
+    if (which === 'B' && A == null && me && me.inBk) { A = nearestNode(me.x, me.y); $('inA').value = 'My location'; }
+    if (A != null && B != null) plan(); else { options = []; showOptions(); }
+    if (A != null && B != null) fitRoute();
+  }
+  function fitRoute() {
+    if (!options.length) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const o of options) for (const e of o.segs) { const c = segs[e].c; for (let j = 0; j < c.length; j += 2) { x0 = Math.min(x0, c[j]); x1 = Math.max(x1, c[j]); y0 = Math.min(y0, c[j + 1]); y1 = Math.max(y1, c[j + 1]); } }
+    const pad = 60;
+    const panelW = W < 600 ? 0 : 392, panelH = W < 600 ? $('panel').offsetHeight + 24 : 0;
+    const aw = W - panelW - 2 * pad, ah = H - panelH - 2 * pad;
+    const sc = Math.min(aw / Math.max(1, x1 - x0), ah / Math.max(1, y1 - y0), 3);
+    view.s = sc; view.x = panelW + pad + aw / 2 - sc * (x0 + x1) / 2; view.y = panelH + pad + ah / 2 - sc * (y0 + y1) / 2;
+    draw();
+  }
+
+  // Street and intersection search runs on the map data in this page. Addresses also go to
+  // NYC Planning's public GeoSearch service (only the text you type is sent).
+  const ABBR = { st: 'street', str: 'street', ave: 'avenue', av: 'avenue', pl: 'place', rd: 'road', blvd: 'boulevard', pkwy: 'parkway', pky: 'parkway',
+    dr: 'drive', ln: 'lane', ct: 'court', ter: 'terrace', sq: 'square', hwy: 'highway', e: 'east', w: 'west', n: 'north', s: 'south' };
+  const norm = t => t.toLowerCase().replace(/[.,']/g, ' ').trim().split(/\s+/)
+    .map((w, i, a) => (w === 'st' && i === 0 && a.length > 1) ? 'saint' : (ABBR[w] || w)).join(' ');
+  let nameIdx = null;
+  function buildNameIdx() {
+    nameIdx = new Map();
+    segs.forEach(sg => { if (!sg.name) return; const k = norm(sg.name);
+      let e = nameIdx.get(k); if (!e) nameIdx.set(k, e = { name: sg.name, nodes: new Set() }); e.nodes.add(sg.a); e.nodes.add(sg.b); });
+  }
+  function matchNames(q) {
+    const out = [];
+    for (const [k, e] of nameIdx) { const i = k.indexOf(q); if (i === 0 || (i > 0 && k[i - 1] === ' ')) out.push([k.length + (i ? 50 : 0), e]); }
+    return out.sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  }
+  function localSearch(text) {
+    if (!nameIdx) buildNameIdx();
+    const parts = text.split(/\s*(?:&|@|\/|\band\b)\s*/i).map(norm).filter(Boolean);
+    if (!parts.length) return [];
+    if (parts.length >= 2) {
+      const out = [];
+      for (const e1 of matchNames(parts[0]).slice(0, 4)) for (const e2 of matchNames(parts[1]).slice(0, 4)) {
+        if (e1 === e2) continue;
+        for (const n of e1.nodes) if (e2.nodes.has(n)) { out.push({ label: `${e1.name} & ${e2.name}`, sub: 'Intersection', node: n }); break; }
+        if (out.length >= 4) return out;
+      }
+      return out;
+    }
+    return matchNames(parts[0]).slice(0, 3).map(e => {
+      const ns = [...e.nodes]; return { label: e.name, sub: 'Street', node: ns[Math.floor(ns.length / 2)] };
+    });
+  }
+  let geoCtl = null;
+  async function addressSearch(text) {
+    if (geoCtl) geoCtl.abort();
+    geoCtl = new AbortController();
+    try {
+      const r = await fetch('https://geosearch.planninglabs.nyc/v2/autocomplete?text=' + encodeURIComponent(text), { signal: geoCtl.signal });
+      const d = await r.json();
+      return (d.features || []).filter(f => {
+        const [lon, lat] = f.geometry.coordinates; const b = f.properties.borough;
+        return (!b || b === 'Brooklyn') && lon > -74.06 && lon < -73.83 && lat > 40.56 && lat < 40.74;
+      }).slice(0, 4).map(f => {
+        const [lon, lat] = f.geometry.coordinates, [x, y] = P(lon, lat);
+        return { label: f.properties.name || f.properties.label, sub: f.properties.neighbourhood || 'Brooklyn', x, y };
+      });
+    } catch { return null; }
+  }
+  let active = null, searchT = 0, searchSeq = 0;
+  function closeSugg() { $('sugg').hidden = true; $('sugg').innerHTML = ''; }
+  function showSugg(items, note) {
+    const box = $('sugg'); box.innerHTML = '';
+    for (const it of items) {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'option');
+      b.innerHTML = `<span></span><small></small>`; b.firstChild.textContent = it.label; b.lastChild.textContent = it.sub || '';
+      b.addEventListener('pointerdown', e => e.preventDefault());   // keep focus so the list doesn't vanish first
+      b.addEventListener('click', () => pick(it));
+      box.appendChild(b);
+    }
+    if (note) { const p = document.createElement('div'); p.className = 'none'; p.textContent = note; box.appendChild(p); }
+    box.hidden = !box.childNodes.length;
+  }
+  function pick(it) {
+    if (!bins || !active) return;
+    const node = it.node != null ? it.node : it.me ? nearestNode(me.x, me.y) : nearestNode(it.x, it.y);
+    if (node < 0) return;
+    const which = active === 'inA' ? 'A' : 'B';
+    closeSugg(); $(active).blur();
+    setEnd(which, node, it.label);
+  }
+  function runSearch() {
+    const text = $(active).value.trim(), seq = ++searchSeq;
+    const mineItem = me && me.inBk ? [{ label: 'My location', sub: 'Where you are now', me: true }] : [];
+    if (text.length < 2) { showSugg(mineItem); return; }
+    const local = bins ? localSearch(text) : [];
+    showSugg(local, local.length ? '' : 'Searching…');
+    if (!/\d/.test(text) && local.length >= 3) return;   // street names are enough; skip the address lookup
+    addressSearch(text).then(addr => {
+      if (seq !== searchSeq) return;
+      const all = local.concat(addr || []);
+      showSugg(all, all.length ? '' : addr === null ? "Couldn't search addresses right now. Try a street or intersection." : 'No matches in Brooklyn.');
+    });
+  }
+  for (const id of ['inA', 'inB']) {
+    const el = $(id);
+    el.addEventListener('focus', () => { active = id; runSearch(); });
+    el.addEventListener('input', () => { active = id; clearTimeout(searchT); searchT = setTimeout(runSearch, 200); });
+    el.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('inA') && document.activeElement !== $('inB')) closeSugg(); }, 150));
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') { const first = $('sugg').querySelector('button'); if (first) first.click(); } if (e.key === 'Escape') { closeSugg(); el.blur(); } });
+  }
+
+  // Hide/Show for the progress section only; remembered in this browser.
+  function setProgHidden(h) {
+    $('progBody').hidden = h; $('progToggle').textContent = h ? 'Show' : 'Hide'; $('progToggle').setAttribute('aria-expanded', String(!h));
+    try { localStorage.setItem('street-mapper:progress-hidden', h ? '1' : ''); } catch {}
+  }
+  try { if (localStorage.getItem('street-mapper:progress-hidden')) setProgHidden(true); } catch {}
+  $('progToggle').addEventListener('click', () => setProgHidden(!$('progBody').hidden));
+  // ---------- neighborhoods: your completion per area ----------
+  // Boundaries are NYC Planning's 2010 Neighborhood Tabulation Areas; some join several neighborhoods.
+  let nbSortDone = true;
+  let nbNames = null, nbOf = null, nbLen = null, nbCnt = null, nbPaths = null, nbBox = null, nbAll = null, nbSel = -1;
+  const pctText = p => p === 0 ? '0' : p < 0.01 ? '<0.01' : p < 1 ? p.toFixed(2) : p < 10 ? p.toFixed(1) : String(Math.round(p));
+  const barWidth = p => (p > 0 ? Math.max(1.5, Math.min(100, p)) : 0) + '%';
+  function loadNeighborhoods() {
+    fetch('neighborhoods.json').then(r => r.json()).then(d => {
+      if (d.seg.length !== segs.length) return;
+      nbNames = d.names; const k = nbNames.length;
+      nbOf = new Int16Array(segs.length); nbLen = new Float64Array(k); nbCnt = new Int32Array(k);
+      for (let i = 0; i < segs.length; i++) {
+        const c = d.seg.charCodeAt(i) - 48; nbOf[i] = c >= 0 && c < k ? c : -1;
+        if (nbOf[i] >= 0) { nbLen[nbOf[i]] += segs[i].len; nbCnt[nbOf[i]]++; }
+      }
+      nbAll = new Path2D();
+      nbPaths = d.rings.map(rs => {
+        const p = new Path2D(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const r of rs) for (let j = 0; j < r.length; j += 2) {
+          const [x, y] = P(r[j], r[j + 1]);
+          j ? p.lineTo(x, y) : p.moveTo(x, y);
+          x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+        }
+        nbAll.addPath(p);
+        (nbBox ||= []).push([x0, y0, x1, y1]);
+        return p;
+      });
+      $('nbToggle').disabled = false;
+      updateNeighborhoods(); draw();
+    }).catch(() => {});
+  }
+  function updateNeighborhoods() {
+    if (!nbNames) return;
+    const done = new Float64Array(nbNames.length), cnt = new Int32Array(nbNames.length);
+    for (let i = 0; i < segs.length; i++) if (nbOf[i] >= 0 && segs[i].key in mine) { done[nbOf[i]] += segs[i].len; cnt[nbOf[i]]++; }
+    const pctOf = j => nbLen[j] ? 100 * done[j] / nbLen[j] : 0;
+    $('nbRow').hidden = nbSel < 0;
+    if (nbSel >= 0) {
+      $('nbName').textContent = nbNames[nbSel];
+      $('nbPct').textContent = pctText(pctOf(nbSel)) + '%';
+      $('nbBar').style.width = barWidth(pctOf(nbSel));
+    }
+    const list = $('nbList'); if (list.hidden) return;
+    const order = nbNames.map((_, j) => j);
+    if (nbSortDone) order.sort((a, b) => pctOf(b) - pctOf(a) || nbNames[a].localeCompare(nbNames[b]));
+    list.replaceChildren(...order.map(j => { const name = nbNames[j];
+      const b = document.createElement('button'); b.type = 'button';
+      b.setAttribute('aria-pressed', String(j === nbSel));
+      const a = document.createElement('span'); a.textContent = name;
+      const c = document.createElement('span'); c.textContent = pctText(pctOf(j)) + '%';
+      b.append(a, c);
+      b.addEventListener('click', () => selectNeighborhood(j, true));
+      return b;
+    }));
+  }
+  function selectNeighborhood(j, zoom) {
+    nbSel = j;
+    if (zoom && j >= 0) {
+      const [x0, y0, x1, y1] = nbBox[j];
+      if (W < 600) { fit(x0, y0, x1, y1); $('nbList').hidden = true; $('nbSort').hidden = true; $('nbToggle').setAttribute('aria-expanded', 'false'); }
+      else { // keep the area clear of the panel on the left
+        const left = 400, sc = Math.min((W - left - 40) / (x1 - x0), (H - 80) / (y1 - y0));
+        view.s = sc; view.x = left + (W - left) / 2 - sc * (x0 + x1) / 2; view.y = H / 2 - sc * (y0 + y1) / 2;
+      }
+    }
+    updateNeighborhoods(); draw();
+  }
+  $('nbToggle').addEventListener('click', () => {
+    const open = $('nbList').hidden;
+    $('nbList').hidden = !open; $('nbSort').hidden = !open; $('nbToggle').setAttribute('aria-expanded', String(open));
+    updateNeighborhoods();
+  });
+  // Sorted by your own completion, most done first; the button switches to A–Z.
+  $('nbSort').addEventListener('click', () => {
+    nbSortDone = !nbSortDone;
+    $('nbSort').textContent = nbSortDone ? 'Sort: A–Z' : 'Sort: most done';
+    updateNeighborhoods(); $('nbList').scrollTop = 0;
+  });
+
+  // ---------- your location (stays in this browser; never sent anywhere) ----------
+  let me = null, watchId = null;
+  function locMsg(t) { $('locMsg').textContent = t; $('locMsg').hidden = !t; }
+  function centerOnMe() {
+    if (!me) return;
+    const sc = Math.min(W, H) / 1400;   // about 1.4 km across
+    view.s = sc; view.x = W / 2 - sc * me.x; view.y = H / 2 - sc * me.y + (W < 600 ? 80 : 0);
+    draw();
+  }
+  // Starts on page load (the browser asks once), and the button re-centers on you.
+  function startLocating(fromButton) {
+    if (!navigator.geolocation) { if (fromButton) locMsg("This browser can't share your location."); return; }
+    if (fromButton) locMsg('Finding you…');
+    let first = true;
+    const ok = pos => {
+      const { longitude: lon, latitude: lat, accuracy } = pos.coords;
+      const [x, y] = P(lon, lat);
+      me = { x, y, acc: accuracy, inBk: lon > -74.06 && lon < -73.83 && lat > 40.56 && lat < 40.74 };
+      $('locate').setAttribute('aria-pressed', 'true');
+      const inBk = lon > -74.06 && lon < -73.83 && lat > 40.56 && lat < 40.74;
+      locMsg(inBk ? '' : "You're outside Brooklyn. The map only covers Brooklyn for now.");
+      updateHeading(pos.coords, x, y);
+      if (going) { goUpdate(); return; }
+      if (first) { first = false; if (inBk || fromButton) centerOnMe(); else draw(); } else draw();
+    };
+    // No timeout: with one, standing still for a while counts as an error and stops tracking.
+    const fail = err => {
+      if (err.code === 1) {
+        navigator.geolocation.clearWatch(watchId); watchId = null;
+        $('locate').setAttribute('aria-pressed', 'false');
+        locMsg('Location is off for this site. Tap the button after allowing it in your browser settings.');
+      } else if (!me) locMsg('Still looking for your location…');
+    };
+    watchId = navigator.geolocation.watchPosition(ok, fail, { enableHighAccuracy: true, maximumAge: 5000 });
+  }
+  $('locate').addEventListener('click', () => { if (going && me) { follow = true; goUpdate(); return; } if (watchId != null && me) centerOnMe(); else { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; startLocating(true); } });
+
+  // ---------- Go: walking your chosen route ----------
+  // North stays up (or the optional tilted 3D view turns with you). Shows only your route,
+  // follows your dot, and keeps the street you're on ready to rate with one tap.
+  let going = false, follow = true, go3d = false, heading = 0, headingKnown = false, lastPt = null;
+  let curSeg = -1, cand = -1, candFrom = null, wakeLock = null;
+  function updateHeading(c, x, y) {
+    if (c.heading != null && !isNaN(c.heading) && (c.speed == null || c.speed > 0.5)) { heading = c.heading; headingKnown = true; lastPt = [x, y]; return; }
+    if (!lastPt) { lastPt = [x, y]; return; }
+    const dx = x - lastPt[0], dy = y - lastPt[1];
+    if (Math.hypot(dx, dy) >= 6) { heading = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360; headingKnown = true; lastPt = [x, y]; }
+  }
+  async function keepAwake() {
+    try { if (going && 'wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (going && document.visibilityState === 'visible') keepAwake(); });
+  function startGo() {
+    if (!options.length) return;
+    going = true; follow = true; curSeg = -1; cand = -1; picked = -1;
+    document.body.classList.add('going');
+    $('goSlot').appendChild($('rater'));
+    $('goTop').hidden = false; $('goBar').hidden = false; $('goMsg').hidden = true;
+    view.s = Math.min(W, H) / 380;   // about 3 blocks across
+    keepAwake();
+    if (watchId == null) startLocating(true);
+    goUpdate();
+  }
+  function endGo() {
+    going = false; picked = -1; set3d(false);
+    document.body.classList.remove('going');
+    $('rateUI').insertBefore($('rater'), $('rateHint').nextSibling);
+    $('goTop').hidden = true; $('goBar').hidden = true;
+    try { if (wakeLock) wakeLock.release(); } catch {} wakeLock = null;
+    showRater(); fitRoute();
+  }
+  function set3d(on) {
+    go3d = on; document.body.classList.toggle('go3d', on); $('go3d').setAttribute('aria-pressed', String(on));
+    if (on) follow = true;
+    draw();
+  }
+  function goUpdate() {
+    const route = options[chosen].segs;
+    if (!me) { $('goLeft').textContent = fmtMin(options[chosen].meters); $('goSub').textContent = 'Waiting for your location…'; $('goSub').className = ''; showRater(); draw(); return; }
+    let k = 0, dk = Infinity;
+    route.forEach((e, i) => { const d = distToSeg(me.x, me.y, segs[e]); if (d < dk) { dk = d; k = i; } });
+    let rest = segs[route[k]].len / 2;
+    for (let i = k + 1; i < route.length; i++) rest += segs[route[i]].len;
+    const toEnd = Math.hypot(me.x - nodeX[B], me.y - nodeY[B]);
+    if (toEnd < 30) {
+      $('goLeft').textContent = "You've arrived"; $('goSub').textContent = 'Rate the last block, then tap End.'; $('goSub').className = '';
+    } else {
+      $('goLeft').textContent = `${fmtMin(rest)} left`;
+      const off = dk > 40;
+      $('goSub').textContent = off ? 'Off route' : `${stars(options[chosen].avg)}★ route`; $('goSub').className = off ? 'off' : '';
+    }
+    // The block you're on: prefer your route; switch only after ~15 m on a new block,
+    // so GPS wobble at corners doesn't flip it back and forth.
+    const c = dk < 20 ? route[k] : nearestSeg(me.x, me.y, 25);
+    if (c === curSeg) { cand = -1; }
+    else if (curSeg < 0) { curSeg = c; }
+    else if (c !== cand) { cand = c; candFrom = [me.x, me.y]; }
+    else if (Math.hypot(me.x - candFrom[0], me.y - candFrom[1]) >= 15) { curSeg = c; cand = -1; }
+    picked = curSeg; showRater();
+    $('goMsg').hidden = curSeg >= 0; $('goMsg').textContent = "Walk onto a street to rate it.";
+    if (follow && !go3d) { view.x = W / 2 - view.s * me.x; view.y = H * 0.45 - view.s * me.y; }
+    draw();
+  }
+  // Test hook: lets an automated test walk the chosen route (only with #test in the URL).
+  if (location.hash === '#test') window.__routeLonLat = () => options.length ? options[chosen].segs.map(e => [segs[e].a, segs[e].b]).flat()
+    .map(n => [nodeX[n] / (kx * 111320), -nodeY[n] / 110540]) : [];
+  $('goBtn').addEventListener('click', startGo);
+  $('goEnd').addEventListener('click', endGo);
+  $('go3d').addEventListener('click', () => set3d(!go3d));
+
+  function tap(sx, sy) {
+    if (!bins || going) return;
+    const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s;
+    if (mode === 'rate') {
+      picked = nearestSeg(x, y, 30 / view.s + 15);
+      if (picked >= 0 && nbOf && nbOf[picked] >= 0 && nbOf[picked] !== nbSel) selectNeighborhood(nbOf[picked], false);
+      showRater(); draw(); return;
+    }
+    const n = nearestNode(x, y); if (n < 0) return;
+    closeSugg();
+    if (A == null) setEnd('A', n, streetAt(n));
+    else if (B == null) setEnd('B', n, streetAt(n));
+    else { B = null; $('inB').value = ''; setEnd('A', n, streetAt(n)); }
+  }
+
+  // pan, zoom, tap
+  const pointers = new Map(); let moved = false, pinch0 = null;
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
+    if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch0 = { d: Math.hypot(p[0] - q[0], p[1] - q[1]), s: view.s, x: view.x, y: view.y, cx: (p[0] + q[0]) / 2, cy: (p[1] + q[1]) / 2 }; } });
+  canvas.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId) || go3d) return;
+    if (going) follow = false;
+    const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2 && pinch0) {
+      const [p, q] = [...pointers.values()]; const k = Math.hypot(p[0] - q[0], p[1] - q[1]) / pinch0.d;
+      view.s = pinch0.s * k; view.x = pinch0.cx - (pinch0.cx - pinch0.x) * k; view.y = pinch0.cy - (pinch0.cy - pinch0.y) * k; moved = true;
+    } else if (pointers.size === 1) {
+      const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+      view.x += dx; view.y += dy; if (Math.hypot(dx, dy) > 2) moved = true;
+    }
+    draw();
+  });
+  canvas.addEventListener('pointerup', e => { if (pointers.size === 1 && !moved) tap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; });
+  canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinch0 = null; });
+  canvas.addEventListener('wheel', e => { e.preventDefault();
+    const k = Math.exp(-e.deltaY * 0.0015); view.x = e.clientX - (e.clientX - view.x) * k; view.y = e.clientY - (e.clientY - view.y) * k; view.s *= k; draw(); }, { passive: false });
+  window.addEventListener('resize', resize);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  resize();
+})();
+</script>
+</body>
+</html>
