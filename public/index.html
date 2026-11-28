@@ -48,6 +48,8 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-body); o
   display: flex; flex-direction: column; gap: 10px;
   backdrop-filter: blur(6px); box-sizing: border-box;
 }
+.panel > * { flex-shrink: 0;
+}
 h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 0; letter-spacing: -0.01em; }
 .sub { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 0; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -88,9 +90,16 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 .rate3 button { padding: 12px 6px; font-weight: 600; font-size: 14px; border-width: 2px; }
 .rate3 .r0 { border-color: var(--s0); }
 .rate3 .r1 { border-color: var(--s2); }
-.progress { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.progress .bar { flex: 0 0 64px; height: 6px; border-radius: 3px; background: var(--street); overflow: hidden; }
-.progress .bar i { display: block; height: 100%; width: 0; background: var(--s4); }
+.prog { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
+.prog .ptop { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; }
+.prog .ptop span:last-child { font-variant-numeric: tabular-nums; }
+.prog .bar { height: 6px; border-radius: 3px; background: var(--street); overflow: hidden; width: 100%; }
+.prog .bar i { display: block; height: 100%; width: 0; min-width: 0; background: var(--s4); }
+.nblist { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.nblist button { display: flex; justify-content: space-between; gap: 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; padding: 7px 10px; }
+.nblist button:last-child { border-bottom: 0; }
+.nblist button[aria-pressed="true"] { background: var(--chip); font-weight: 600; }
+.nblist button span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
 .rate3 .r2 { border-color: var(--s4); }
 .rate3 button[aria-pressed="true"] { color: var(--bg); }
 .rate3 .r0[aria-pressed="true"] { background: var(--s0); }
@@ -135,7 +144,18 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     </div>
   </div>
 
-  <div class="progress"><div class="bar"><i id="myBar"></i></div><span class="note" id="myCount">You haven't rated any of Brooklyn yet.</span></div>
+  <div class="prog">
+    <div class="ptop"><span>Brooklyn</span><span id="myPct">0%</span></div>
+    <div class="bar"><i id="myBar"></i></div>
+    <span class="note" id="myCount">You haven't rated any of Brooklyn yet.</span>
+  </div>
+  <div class="prog" id="nbRow" hidden>
+    <div class="ptop"><span id="nbName">–</span><span id="nbPct">0%</span></div>
+    <div class="bar"><i id="nbBar"></i></div>
+    <span class="note" id="nbCount"></span>
+  </div>
+  <div class="row more" style="margin-top:6px"><button id="nbToggle" type="button" aria-expanded="false" disabled>Neighborhoods</button></div>
+  <div id="nbList" class="nblist more" hidden></div>
 
   <div class="row">
     <label class="toggle"><input type="checkbox" id="demo" checked> Demo community scores <span class="demo-flag">made up</span></label>
@@ -150,7 +170,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     <span><span class="sw dash"></span>Fastest</span>
   </div>
   <p class="note more" id="status">Loading Brooklyn's streets…</p>
-  <p class="note more">Your ratings are saved in this browser only, until sign-in arrives. Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a></p>
+  <p class="note more">Your ratings are saved in this browser only, until sign-in arrives. Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a>. Neighborhoods: NYC Planning 2010 Neighborhood Tabulation Areas.</p>
 </section>
 
 <script>
@@ -242,6 +262,10 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     for (const b of [0, 1, 2, 3, 4]) {
       ctx.strokeStyle = css('--s' + b); ctx.lineWidth = px(w * 2.2); ctx.stroke(mineBins[b]);
     }
+    if (nbAll) {
+      ctx.strokeStyle = css('--muted'); ctx.globalAlpha = 0.35; ctx.lineWidth = px(1); ctx.stroke(nbAll); ctx.globalAlpha = 1;
+      if (nbSel >= 0) { ctx.setLineDash([px(5), px(4)]); ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(2); ctx.stroke(nbPaths[nbSel]); ctx.setLineDash([]); }
+    }
     if (options.length) {
       const fast = options[0];
       ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = css('--fast'); ctx.lineWidth = px(2.2); ctx.stroke(routePath(fast.segs));
@@ -296,7 +320,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     adj = Array.from({ length: xs.length }, () => []);
     for (const [a, b, len, i] of edges) { adj[a].push(b, len, i); adj[b].push(a, len, i); }
     buildGrids();
-    refreshScores(); updateMine();
+    refreshScores(); updateMine(); loadNeighborhoods();
     resize(); fit(minx, miny, maxx, maxy); draw();
     $('status').textContent = `${d.segments.length.toLocaleString()} blocks loaded.`;
   }).catch(() => { $('status').textContent = 'The street data did not load. Reload the page to try again.'; });
@@ -439,11 +463,12 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     let done = 0;
     if (n) for (const s of segs) if (s.key in mine) done += s.len;
     const pct = totalLen ? 100 * done / totalLen : 0;
-    const pctTxt = pct === 0 ? '0' : pct < 0.01 ? '<0.01' : pct < 1 ? pct.toFixed(2) : pct.toFixed(1);
+    $('myPct').textContent = pctText(pct) + '%';
     $('myCount').textContent = n
-      ? `You've rated ${n} block${n === 1 ? '' : 's'}: ${pctTxt}% of Brooklyn's streets by length.`
+      ? `${n.toLocaleString()} of ${segs.length.toLocaleString()} blocks rated, by street length.`
       : "You haven't rated any of Brooklyn yet.";
-    $('myBar').style.width = Math.min(100, pct) + '%';
+    $('myBar').style.width = barWidth(pct);
+    updateNeighborhoods();
     $('clearMine').hidden = !n;
   }
   document.querySelectorAll('.rate3 button').forEach(b => b.addEventListener('click', () => {
@@ -470,12 +495,84 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 
   function fold(min) { $('panel').classList.toggle('min', min); $('fold').textContent = min ? 'Show details' : 'Hide details'; $('fold').setAttribute('aria-expanded', String(!min)); }
   $('fold').addEventListener('click', () => fold(!$('panel').classList.contains('min')));
+  // ---------- neighborhoods: your completion per area ----------
+  // Boundaries are NYC Planning's 2010 Neighborhood Tabulation Areas; some join several neighborhoods.
+  let nbNames = null, nbOf = null, nbLen = null, nbCnt = null, nbPaths = null, nbBox = null, nbAll = null, nbSel = -1;
+  const pctText = p => p === 0 ? '0' : p < 0.01 ? '<0.01' : p < 1 ? p.toFixed(2) : p < 10 ? p.toFixed(1) : String(Math.round(p));
+  const barWidth = p => (p > 0 ? Math.max(1.5, Math.min(100, p)) : 0) + '%';
+  function loadNeighborhoods() {
+    fetch('neighborhoods.json').then(r => r.json()).then(d => {
+      if (d.seg.length !== segs.length) return;
+      nbNames = d.names; const k = nbNames.length;
+      nbOf = new Int16Array(segs.length); nbLen = new Float64Array(k); nbCnt = new Int32Array(k);
+      for (let i = 0; i < segs.length; i++) {
+        const c = d.seg.charCodeAt(i) - 48; nbOf[i] = c >= 0 && c < k ? c : -1;
+        if (nbOf[i] >= 0) { nbLen[nbOf[i]] += segs[i].len; nbCnt[nbOf[i]]++; }
+      }
+      nbAll = new Path2D();
+      nbPaths = d.rings.map(rs => {
+        const p = new Path2D(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const r of rs) for (let j = 0; j < r.length; j += 2) {
+          const [x, y] = P(r[j], r[j + 1]);
+          j ? p.lineTo(x, y) : p.moveTo(x, y);
+          x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+        }
+        nbAll.addPath(p);
+        (nbBox ||= []).push([x0, y0, x1, y1]);
+        return p;
+      });
+      $('nbToggle').disabled = false;
+      updateNeighborhoods(); draw();
+    }).catch(() => {});
+  }
+  function updateNeighborhoods() {
+    if (!nbNames) return;
+    const done = new Float64Array(nbNames.length), cnt = new Int32Array(nbNames.length);
+    for (let i = 0; i < segs.length; i++) if (nbOf[i] >= 0 && segs[i].key in mine) { done[nbOf[i]] += segs[i].len; cnt[nbOf[i]]++; }
+    const pctOf = j => nbLen[j] ? 100 * done[j] / nbLen[j] : 0;
+    $('nbRow').hidden = nbSel < 0;
+    if (nbSel >= 0) {
+      $('nbName').textContent = nbNames[nbSel];
+      $('nbPct').textContent = pctText(pctOf(nbSel)) + '%';
+      $('nbBar').style.width = barWidth(pctOf(nbSel));
+      $('nbCount').textContent = `${cnt[nbSel].toLocaleString()} of ${nbCnt[nbSel].toLocaleString()} blocks rated here.`;
+    }
+    const list = $('nbList'); if (list.hidden) return;
+    list.replaceChildren(...nbNames.map((name, j) => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.setAttribute('aria-pressed', String(j === nbSel));
+      const a = document.createElement('span'); a.textContent = name;
+      const c = document.createElement('span'); c.textContent = pctText(pctOf(j)) + '%';
+      b.append(a, c);
+      b.addEventListener('click', () => selectNeighborhood(j, true));
+      return b;
+    }));
+  }
+  function selectNeighborhood(j, zoom) {
+    nbSel = j;
+    if (zoom && j >= 0) {
+      const [x0, y0, x1, y1] = nbBox[j];
+      if (W < 600) { fit(x0, y0, x1, y1); fold(true); }
+      else { // keep the area clear of the panel on the left
+        const left = 400, sc = Math.min((W - left - 40) / (x1 - x0), (H - 80) / (y1 - y0));
+        view.s = sc; view.x = left + (W - left) / 2 - sc * (x0 + x1) / 2; view.y = H / 2 - sc * (y0 + y1) / 2;
+      }
+    }
+    updateNeighborhoods(); draw();
+  }
+  $('nbToggle').addEventListener('click', () => {
+    const open = $('nbList').hidden;
+    $('nbList').hidden = !open; $('nbToggle').setAttribute('aria-expanded', String(open));
+    updateNeighborhoods();
+  });
+
   function tap(sx, sy) {
     if (!bins) return;
     if (window.innerWidth < 600) fold(true);
     const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s;
     if (mode === 'rate') {
       picked = nearestSeg(x, y, 30 / view.s + 15);
+      if (picked >= 0 && nbOf && nbOf[picked] >= 0 && nbOf[picked] !== nbSel) selectNeighborhood(nbOf[picked], false);
       showRater(); draw(); return;
     }
     const n = nearestNode(x, y); if (n < 0) return;
