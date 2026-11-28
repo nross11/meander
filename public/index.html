@@ -140,6 +140,7 @@ body.going .panel { display: none; }
 .gobar { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); max-width: 480px; margin: 0 auto;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 6px #0002; }
 .gobar .rate5 button { font-size: 36px; }
+.gobar .goback { margin-bottom: 8px; font-size: 12.5px; }
 body.going .locate { bottom: calc(env(safe-area-inset-bottom, 0px) + 250px); }
 body.going .locmsg { bottom: calc(env(safe-area-inset-bottom, 0px) + 256px); }
 body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transform-origin: 50% 72%; }
@@ -157,7 +158,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   <button id="go3d" type="button" class="link" aria-pressed="false" title="Tilted view that turns with you">3D</button>
   <button id="goEnd" type="button" class="link danger">End</button>
 </div>
-<div id="goBar" class="gobar" hidden><div id="goSlot"></div><p class="note" id="goMsg" hidden></p></div>
+<div id="goBar" class="gobar" hidden><button id="goBack" type="button" class="link quiet goback" hidden>&larr; Back to the street I&rsquo;m on</button><div id="goSlot"></div><p class="note" id="goMsg" hidden></p></div>
 <canvas id="map" aria-label="Map of Brooklyn's walkable streets: blue until you rate them, then colored by your rating"></canvas>
 
 <section class="panel" id="panel" aria-live="polite">
@@ -560,6 +561,8 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     const k = segs[picked].key;
     if (v === undefined) delete mine[k]; else mine[k] = v;
     saveMine(); score[picked] = currentScore(picked); buildBins(); updateMine(); showRater(); draw();
+    // Rated a street you tapped while walking: show it for a moment, then go back to yours.
+    if (going && tapped >= 0 && v !== undefined) { clearTimeout(tappedTimer); tappedTimer = setTimeout(() => { clearTapped(); goUpdate(); }, 1200); }
   }
   document.querySelectorAll('.rate5 button').forEach(b => b.addEventListener('click', () => rate(Number(b.dataset.v))));
   $('unrate').addEventListener('click', () => rate(undefined));
@@ -820,6 +823,10 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   // follows your dot, and keeps the street you're on ready to rate with one tap.
   let going = false, follow = true, go3d = false, heading = 0, headingKnown = false, lastPt = null;
   let curSeg = -1, cand = -1, candFrom = null, wakeLock = null;
+  // A street you tapped while walking. It stays in the bottom bar until you rate it
+  // (then it goes back to the street you're on) or tap "Back".
+  let tapped = -1, tappedTimer = null;
+  function clearTapped() { clearTimeout(tappedTimer); tappedTimer = null; tapped = -1; }
   function updateHeading(c, x, y) {
     if (c.heading != null && !isNaN(c.heading) && (c.speed == null || c.speed > 0.5)) { heading = c.heading; headingKnown = true; lastPt = [x, y]; return; }
     if (!lastPt) { lastPt = [x, y]; return; }
@@ -832,7 +839,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   document.addEventListener('visibilitychange', () => { if (going && document.visibilityState === 'visible') keepAwake(); });
   function startGo() {
     if (!options.length) return;
-    going = true; follow = true; curSeg = -1; cand = -1; picked = -1;
+    going = true; follow = true; curSeg = -1; cand = -1; picked = -1; clearTapped();
     document.body.classList.add('going');
     $('goSlot').appendChild($('rater'));
     $('goTop').hidden = false; $('goBar').hidden = false; $('goMsg').hidden = true;
@@ -842,7 +849,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     goUpdate();
   }
   function endGo() {
-    going = false; picked = -1; set3d(false);
+    going = false; picked = -1; clearTapped(); set3d(false);
     document.body.classList.remove('going');
     $('rateUI').insertBefore($('rater'), $('rateHint').nextSibling);
     $('goTop').hidden = true; $('goBar').hidden = true;
@@ -876,8 +883,9 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     else if (curSeg < 0) { curSeg = c; }
     else if (c !== cand) { cand = c; candFrom = [me.x, me.y]; }
     else if (Math.hypot(me.x - candFrom[0], me.y - candFrom[1]) >= 15) { curSeg = c; cand = -1; }
-    picked = curSeg; showRater();
-    $('goMsg').hidden = curSeg >= 0; $('goMsg').textContent = "Walk onto a street to rate it.";
+    picked = tapped >= 0 ? tapped : curSeg; showRater();
+    $('goBack').hidden = tapped < 0;
+    $('goMsg').hidden = picked >= 0; $('goMsg').textContent = "Walk onto a street, or tap one, to rate it.";
     if (follow && !go3d) { view.x = W / 2 - view.s * me.x; view.y = H * 0.45 - view.s * me.y; }
     draw();
   }
@@ -885,11 +893,33 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   if (location.hash === '#test') window.__routeLonLat = () => options.length ? options[chosen].segs.map(e => [segs[e].a, segs[e].b]).flat()
     .map(n => [nodeX[n] / (kx * 111320), -nodeY[n] / 110540]) : [];
   $('goBtn').addEventListener('click', startGo);
+  $('goBack').addEventListener('click', () => { clearTapped(); goUpdate(); });
+  // Screen point to map coordinates while walking, including the tilted 3D view
+  // (undo the CSS tilt on the canvas, then the turn-with-you drawing transform).
+  function goToWorld(sx, sy) {
+    if (!(go3d && me)) return [(sx - view.x) / view.s, (sy - view.y) / view.s];
+    const m = new DOMMatrix(getComputedStyle(canvas).transform);
+    const ox = W / 2, oy = H * 0.72, X = sx - ox, Y = sy - oy;
+    const a = m.m11, b = m.m21, c = m.m41, d = m.m12, e = m.m22, f = m.m42, g = m.m14, h = m.m24, i = m.m44;
+    const A_ = e * i - f * h, B_ = c * h - b * i, C_ = b * f - c * e, D_ = f * g - d * i, E_ = a * i - c * g, F_ = c * d - a * f, G_ = d * h - e * g, H_ = b * g - a * h, I_ = a * e - b * d;
+    const w = G_ * X + H_ * Y + I_;
+    const lx = (A_ * X + B_ * Y + C_) / w + ox, ly = (D_ * X + E_ * Y + F_) / w + oy;
+    const t = new DOMMatrix().translate(W / 2, H * 0.62).rotate(-heading).scale(view.s).translate(-me.x, -me.y).inverse();
+    const q = t.transformPoint(new DOMPoint(lx, ly));
+    return [q.x, q.y];
+  }
   $('goEnd').addEventListener('click', endGo);
   $('go3d').addEventListener('click', () => set3d(!go3d));
 
   function tap(sx, sy) {
-    if (!bins || going) return;
+    if (!bins) return;
+    if (going) {
+      const [gx, gy] = goToWorld(sx, sy);
+      const t = nearestSeg(gx, gy, 30 / view.s + 15);
+      clearTapped();
+      if (t >= 0 && t !== curSeg) tapped = t;
+      goUpdate(); return;
+    }
     const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s;
     if (mode === 'rate') {
       picked = nearestSeg(x, y, 30 / view.s + 15);
