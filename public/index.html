@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Street Mapper</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one-screen map; a compact control card floats top-left, route result below it. */
+:root {
+  padding-top: env(safe-area-inset-top, 0px);
+  --bg: #eef0ec;        /* paper-grey ground, slight green bias */
+  --street: #9aa29a;    /* unrated street */
+  --path: #6f9a74;      /* park paths and footways */
+  --major: #7d847d;     /* avenues */
+  --route: #d2532f;     /* the walk */
+  --fg: #1d221e;
+  --muted: #5d665f;
+  --card: #ffffffee;
+  --line: #d6dbd4;
+  --a: #1d221e;
+  --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141815; --street: #4f5852; --path: #4f7d57; --major: #6b746d; --route: #ff7a50;
+  --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --a: #e8ece7; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141815; --street: #4f5852; --path: #4f7d57; --major: #6b746d; --route: #ff7a50;
+  --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --a: #e8ece7; color-scheme: dark }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; }
+#map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
+.panel {
+  position: fixed; z-index: 2;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: max(16px, env(safe-area-inset-left, 0px));
+  width: min(340px, calc(100% - 32px));
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding-block: 14px; padding-inline: 16px;
+  display: flex; flex-direction: column; gap: 10px;
+  backdrop-filter: blur(6px);
+}
+h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 0; }
+.steps { display: flex; gap: 8px; font-size: 12.5px; align-items: center; flex-wrap: wrap; }
+.pin { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.pin.on { border-color: var(--route); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--route); }
+.dot.b { background: transparent; border: 2px solid var(--route); width: 7px; height: 7px; }
+.result { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.result div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.k { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.v { font-family: var(--font-display); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
+.legend { display: flex; gap: 12px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+.sw { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+button { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
+.row { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+#status { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<canvas id="map" aria-label="Map of Brooklyn's walkable streets"></canvas>
+
+<section class="panel" aria-live="polite">
+  <h1>Brooklyn street graph</h1>
+  <p class="sub">Every walkable street and path in Brooklyn from OpenStreetMap, split into blocks. Tap two points to get the fastest walk. No street has a rating yet, so all streets are drawn the same.</p>
+  <div class="steps">
+    <span class="pin" id="pinA"><span class="dot"></span><span id="labA">Tap a start</span></span>
+    <span class="pin" id="pinB"><span class="dot b"></span><span id="labB">then an end</span></span>
+  </div>
+  <div class="result" id="result" hidden>
+    <div><span class="k">Walk</span><span class="v" id="rTime">–</span></div>
+    <div><span class="k">Distance</span><span class="v" id="rDist">–</span></div>
+    <div><span class="k">Blocks</span><span class="v" id="rBlocks">–</span></div>
+  </div>
+  <p class="note" id="rNote" hidden></p>
+  <div class="legend">
+    <span><span class="sw" style="background:var(--major)"></span>Avenues</span>
+    <span><span class="sw" style="background:var(--street)"></span>Streets</span>
+    <span><span class="sw" style="background:var(--path)"></span>Paths</span>
+    <span><span class="sw" style="background:var(--route)"></span>Your walk</span>
+  </div>
+  <div class="row">
+    <span id="status">Loading 87,734 blocks…</span>
+    <button id="reset" type="button">Clear</button>
+  </div>
+  <p class="note">Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a></p>
+</section>
+
+<script>
+(() => {
+  const WALK_MS = 1.35; // about 4.9 km/h
+  const canvas = document.getElementById('map');
+  const ctx = canvas.getContext('2d');
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  let W = 0, H = 0, dpr = 1;
+  let view = { s: 1, x: 0, y: 0 }; // screen = world * s + (x, y)
+  let paths = null, routeIdx = [], A = null, B = null;
+  let lat0 = 40.65, kx = Math.cos(lat0 * Math.PI / 180);
+  const P = (lon, lat) => [lon * kx * 111320, -lat * 110540];
+
+  // Graph
+  let nodeX, nodeY, adj, segs, kinds, names;
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    draw();
+  }
+
+  function fit(minx, miny, maxx, maxy) {
+    const s = Math.min(W / (maxx - minx), H / (maxy - miny)) * 0.92;
+    view.s = s;
+    view.x = W / 2 - s * (minx + maxx) / 2;
+    view.y = H / 2 - s * (miny + maxy) / 2 + (W < 600 ? 90 : 0);
+  }
+
+  function draw() {
+    if (!paths) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = css('--bg'); ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(view.s * dpr, 0, 0, view.s * dpr, view.x * dpr, view.y * dpr);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const px = v => v / view.s;
+    const zoomBoost = Math.min(2.2, Math.max(0.6, view.s * 4));
+    ctx.strokeStyle = css('--path'); ctx.lineWidth = px(0.8 * zoomBoost); ctx.stroke(paths.path);
+    ctx.strokeStyle = css('--street'); ctx.lineWidth = px(0.9 * zoomBoost); ctx.stroke(paths.street);
+    ctx.strokeStyle = css('--major'); ctx.lineWidth = px(1.6 * zoomBoost); ctx.stroke(paths.major);
+    if (routeIdx.length) {
+      const r = new Path2D();
+      for (const i of routeIdx) addSeg(r, i);
+      ctx.strokeStyle = css('--route'); ctx.lineWidth = px(4.5); ctx.stroke(r);
+    }
+    for (const [pt, hollow] of [[A, false], [B, true]]) {
+      if (!pt) continue;
+      ctx.beginPath(); ctx.arc(nodeX[pt], nodeY[pt], px(7), 0, Math.PI * 2);
+      ctx.fillStyle = hollow ? css('--bg') : css('--route'); ctx.fill();
+      ctx.lineWidth = px(3); ctx.strokeStyle = css('--route'); ctx.stroke();
+    }
+  }
+
+  function addSeg(p, i) {
+    const c = segs[i].c;
+    p.moveTo(c[0], c[1]);
+    for (let j = 2; j < c.length; j += 2) p.lineTo(c[j], c[j + 1]);
+  }
+
+  // Load data
+  fetch('map_segments.json').then(r => r.json()).then(d => {
+    kinds = d.kinds; names = d.names;
+    const key = new Map(); const xs = [], ys = [];
+    const nodeOf = (lon, lat) => {
+      const k = lon.toFixed(5) + ',' + lat.toFixed(5);
+      let id = key.get(k);
+      if (id === undefined) { id = xs.length; key.set(k, id); const [x, y] = P(lon, lat); xs.push(x); ys.push(y); }
+      return id;
+    };
+    segs = new Array(d.segments.length);
+    const edges = [];
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+    const major = new Set(['primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link']);
+    const pathK = new Set(['footway', 'path', 'pedestrian', 'steps', 'track', 'cycleway']);
+    paths = { major: new Path2D(), street: new Path2D(), path: new Path2D() };
+    d.segments.forEach((s, i) => {
+      const [ni, ki, len, flat] = s;
+      const c = new Float64Array(flat.length);
+      for (let j = 0; j < flat.length; j += 2) {
+        const [x, y] = P(flat[j], flat[j + 1]); c[j] = x; c[j + 1] = y;
+        if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+      }
+      const a = nodeOf(flat[0], flat[1]), b = nodeOf(flat[flat.length - 2], flat[flat.length - 1]);
+      segs[i] = { c, len, name: names[ni], kind: kinds[ki], a, b };
+      edges.push([a, b, len, i]);
+      const k = kinds[ki];
+      addSeg(major.has(k) ? paths.major : pathK.has(k) ? paths.path : paths.street, i);
+    });
+    nodeX = Float64Array.from(xs); nodeY = Float64Array.from(ys);
+    adj = Array.from({ length: xs.length }, () => []);
+    for (const [a, b, len, i] of edges) { adj[a].push(b, len, i); adj[b].push(a, len, i); }
+    buildGrid();
+    resize(); fit(minx, miny, maxx, maxy); draw();
+    document.getElementById('status').textContent =
+      `${d.segments.length.toLocaleString()} blocks · ${xs.length.toLocaleString()} corners`;
+  }).catch(() => {
+    document.getElementById('status').textContent = 'The street data did not load. Reload the page to try again.';
+  });
+
+  // Nearest corner lookup
+  let grid, G = 60;
+  function buildGrid() {
+    grid = new Map();
+    for (let i = 0; i < nodeX.length; i++) {
+      if (!adj[i].length) continue;
+      const k = Math.floor(nodeX[i] / G) + ':' + Math.floor(nodeY[i] / G);
+      (grid.get(k) || grid.set(k, []).get(k)).push(i);
+    }
+  }
+  function nearest(x, y) {
+    let best = -1, bd = Infinity;
+    const gx = Math.floor(x / G), gy = Math.floor(y / G);
+    for (let r = 0; r <= 6 && best < 0; r++)
+      for (let i = gx - r; i <= gx + r; i++) for (let j = gy - r; j <= gy + r; j++) {
+        const cell = grid.get(i + ':' + j); if (!cell) continue;
+        for (const n of cell) { const dd = (nodeX[n] - x) ** 2 + (nodeY[n] - y) ** 2; if (dd < bd) { bd = dd; best = n; } }
+      }
+    return best;
+  }
+
+  // Dijkstra with a binary heap
+  function route(src, dst) {
+    const n = nodeX.length, dist = new Float64Array(n).fill(Infinity), prevE = new Int32Array(n).fill(-1), prevN = new Int32Array(n).fill(-1);
+    const heap = [[0, src]]; dist[src] = 0;
+    const push = it => { heap.push(it); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    while (heap.length) {
+      const [d, u] = pop();
+      if (d > dist[u]) continue;
+      if (u === dst) break;
+      const a = adj[u];
+      for (let k = 0; k < a.length; k += 3) {
+        const v = a[k], nd = d + a[k + 1];
+        if (nd < dist[v]) { dist[v] = nd; prevN[v] = u; prevE[v] = a[k + 2]; push([nd, v]); }
+      }
+    }
+    if (!isFinite(dist[dst])) return null;
+    const out = []; for (let v = dst; v !== src; v = prevN[v]) out.push(prevE[v]);
+    return { meters: dist[dst], segs: out.reverse() };
+  }
+
+  const labA = document.getElementById('labA'), labB = document.getElementById('labB');
+  const pinA = document.getElementById('pinA'), pinB = document.getElementById('pinB');
+  function streetAt(node) {
+    const a = adj[node]; const seen = [];
+    for (let k = 2; k < a.length; k += 3) { const nm = segs[a[k]].name; if (nm && !seen.includes(nm)) seen.push(nm); }
+    return seen.slice(0, 2).join(' & ') || 'Unnamed path';
+  }
+  function pick(sx, sy) {
+    if (!paths) return;
+    const n = nearest((sx - view.x) / view.s, (sy - view.y) / view.s);
+    if (n < 0) return;
+    if (!A || (A && B)) { A = n; B = null; routeIdx = []; labA.textContent = streetAt(n); labB.textContent = 'then an end'; hideResult(); }
+    else { B = n; labB.textContent = streetAt(n); const r = route(A, B); showResult(r); }
+    pinA.classList.toggle('on', !!A); pinB.classList.toggle('on', !!B);
+    draw();
+  }
+  function hideResult() { document.getElementById('result').hidden = true; document.getElementById('rNote').hidden = true; }
+  function showResult(r) {
+    const note = document.getElementById('rNote');
+    if (!r) { routeIdx = []; note.textContent = 'No walkable connection between these two points.'; note.hidden = false; return; }
+    routeIdx = r.segs;
+    const min = Math.round(r.meters / WALK_MS / 60);
+    document.getElementById('rTime').textContent = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60}`;
+    document.getElementById('rDist').textContent = `${(r.meters / 1609.34).toFixed(r.meters < 1609 ? 2 : 1)} mi`;
+    document.getElementById('rBlocks').textContent = r.segs.length;
+    document.getElementById('result').hidden = false;
+    note.textContent = `At +50% you could spend up to ${Math.round(min * 1.5)} min. Once streets are rated, this is where the nicer options will appear.`;
+    note.hidden = false;
+  }
+  document.getElementById('reset').addEventListener('click', () => {
+    A = B = null; routeIdx = []; labA.textContent = 'Tap a start'; labB.textContent = 'then an end';
+    pinA.classList.remove('on'); pinB.classList.remove('on'); hideResult(); draw();
+  });
+
+  // Pan, zoom, tap
+  const pointers = new Map(); let moved = false, pinch0 = null;
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
+    if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch0 = { d: Math.hypot(p[0] - q[0], p[1] - q[1]), s: view.s, x: view.x, y: view.y, cx: (p[0] + q[0]) / 2, cy: (p[1] + q[1]) / 2 }; } });
+  canvas.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2 && pinch0) {
+      const [p, q] = [...pointers.values()]; const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      const k = d / pinch0.d; view.s = pinch0.s * k;
+      view.x = pinch0.cx - (pinch0.cx - pinch0.x) * k; view.y = pinch0.cy - (pinch0.cy - pinch0.y) * k; moved = true;
+    } else if (pointers.size === 1) {
+      const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+      if (Math.abs(dx) + Math.abs(dy) > 0) { view.x += dx; view.y += dy; }
+      if (Math.hypot(dx, dy) > 2) moved = true;
+    }
+    draw();
+  });
+  const end = e => { if (pointers.size === 1 && !moved) pick(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinch0 = null; });
+  canvas.addEventListener('wheel', e => { e.preventDefault();
+    const k = Math.exp(-e.deltaY * 0.0015); view.x = e.clientX - (e.clientX - view.x) * k; view.y = e.clientY - (e.clientY - view.y) * k; view.s *= k; draw(); }, { passive: false });
+  window.addEventListener('resize', resize);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  resize();
+})();
+</script>
+</body>
+</html>
