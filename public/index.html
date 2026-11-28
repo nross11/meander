@@ -87,10 +87,12 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 #status { font-size: 12px; color: var(--muted); }
 .rater { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .rater .name { font-family: var(--font-display); font-weight: 600; font-size: 16px; }
-.rate3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.rate3 button { padding: 12px 6px; font-weight: 600; font-size: 14px; border-width: 2px; }
-.rate3 .r0 { border-color: var(--s0); }
-.rate3 .r1 { border-color: var(--s2); }
+.rate5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.rate5 button { padding: 8px 0 6px; border-width: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1; }
+.rate5 button .st { font-size: 24px; color: var(--line); }
+.rate5 button small { font-size: 11px; color: var(--muted); }
+.rate5 button.on .st { color: var(--sel); }
+.rate5 button.on { border-color: var(--sel); }
 .locate { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
   width: 44px; height: 44px; border-radius: 22px; padding: 0; display: grid; place-items: center; background: var(--card); color: var(--me); box-shadow: 0 1px 4px #0003; }
 .locate[aria-pressed="true"] { background: var(--me); color: #fff; }
@@ -106,11 +108,6 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 .nblist button:last-child { border-bottom: 0; }
 .nblist button[aria-pressed="true"] { background: var(--chip); font-weight: 600; }
 .nblist button span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
-.rate3 .r2 { border-color: var(--s4); }
-.rate3 button[aria-pressed="true"] { color: var(--bg); }
-.rate3 .r0[aria-pressed="true"] { background: var(--s0); }
-.rate3 .r1[aria-pressed="true"] { background: var(--fg); }
-.rate3 .r2[aria-pressed="true"] { background: var(--s4); }
 .demo-flag { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--s0); }
 </style>
 </head>
@@ -140,10 +137,12 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     <p class="sub more">Tap any block on the map, then say how it feels to walk. In the real app this happens on your walk, for the block you're on.</p>
     <div class="rater" id="rater" hidden>
       <div class="name" id="rName">–</div>
-      <div class="rate3" role="group" aria-label="Rating">
-        <button type="button" class="r0" data-v="0" aria-pressed="false">Meh</button>
-        <button type="button" class="r1" data-v="0.5" aria-pressed="false">Nice</button>
-        <button type="button" class="r2" data-v="1" aria-pressed="false">Great</button>
+      <div class="rate5" role="group" aria-label="Rating, 1 to 5 stars">
+        <button type="button" data-v="0" aria-label="1 star" aria-pressed="false"><span class="st">★</span><small>1</small></button>
+        <button type="button" data-v="0.25" aria-label="2 stars" aria-pressed="false"><span class="st">★</span><small>2</small></button>
+        <button type="button" data-v="0.5" aria-label="3 stars" aria-pressed="false"><span class="st">★</span><small>3</small></button>
+        <button type="button" data-v="0.75" aria-label="4 stars" aria-pressed="false"><span class="st">★</span><small>4</small></button>
+        <button type="button" data-v="1" aria-label="5 stars" aria-pressed="false"><span class="st">★</span><small>5</small></button>
       </div>
       <p class="note" id="rInfo"></p>
       <p class="note" id="rComm"></p>
@@ -172,9 +171,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   </div>
   <div class="legend more">
     <span><span class="sw" style="background:var(--street)"></span>Not rated yet</span>
-    <span><span class="sw" style="background:var(--s0)"></span>Meh</span>
-    <span><span class="sw" style="background:var(--s2)"></span>Nice</span>
-    <span><span class="sw" style="background:var(--s4)"></span>Great</span>
+    <span>Your stars: 1 <span class="ramp"><i style="background:var(--s0)"></i><i style="background:var(--s1)"></i><i style="background:var(--s2)"></i><i style="background:var(--s3)"></i><i style="background:var(--s4)"></i></span> 5</span>
     <span><span class="sw" style="background:var(--route)"></span>Chosen</span>
     <span><span class="sw dash"></span>Fastest</span>
   </div>
@@ -220,6 +217,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
       if (d < 3 * r) v += amp * Math.exp(-(d * d) / (2 * r * r));
     }
     v += (hash(i) - 0.5) * 0.3;
+    v = 0.5 + (v - 0.45) * 1.8;   // spread across the whole 1-5 star range
     return Math.max(0, Math.min(1, v));
   }
 
@@ -234,7 +232,9 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     for (let i = 0; i < segs.length; i++) score[i] = currentScore(i);
     buildBins();
   }
-  function binOf(v) { return v < 0.25 ? 0 : v < 0.42 ? 1 : v < 0.58 ? 2 : v < 0.75 ? 3 : 4; }
+  // Ratings are stored 0..1: 1 star = 0, 2 = 0.25, 3 = 0.5, 4 = 0.75, 5 = 1. One color per star level.
+  function binOf(v) { return v < 0.125 ? 0 : v < 0.375 ? 1 : v < 0.625 ? 2 : v < 0.875 ? 3 : 4; }
+  const NICE = 0.74;   // "nice" = 4 stars or better
   let allPath = null, mineBins = null;
   function buildBins() {
     if (!allPath) { allPath = new Path2D(); for (let i = 0; i < segs.length; i++) addSeg(allPath, i); }
@@ -413,7 +413,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     const out = []; for (let v = dst; v !== src; v = prevN[v]) out.push(prevE[v]);
     out.reverse();
     let m = 0, good = 0, wsum = 0;
-    for (const e of out) { m += segs[e].len; wsum += segs[e].len * score[e]; if (score[e] >= 0.58) good += segs[e].len; }
+    for (const e of out) { m += segs[e].len; wsum += segs[e].len * score[e]; if (score[e] >= NICE) good += segs[e].len; }
     return { segs: out, meters: m, nice: m ? good / m : 0, avg: m ? wsum / m : 0.5 };
   }
   function plan() {
@@ -445,14 +445,14 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
       const same = i > 0 && o.segs.length === options[i - 1].segs.length && o.meters === options[i - 1].meters;
       b.innerHTML = `<span class="lbl">${o.label}</span>
         <span class="t">${fmtMin(o.meters)}<small>${i === 0 ? 'fastest' : add <= 0 ? 'no extra time' : '+' + add + ' min'}${same ? ' · same route' : ''}</small></span>
-        <span class="q"><span class="bar"><i style="width:${Math.round(o.nice * 100)}%"></i></span><span class="pct">${stars(o.avg)}★ · ${Math.round(o.nice * 100)}% nice</span></span>`;
+        <span class="q"><span class="bar"><i style="width:${Math.round(o.nice * 100)}%"></i></span><span class="pct">${stars(o.avg)}★ · ${Math.round(o.nice * 100)}% 4★+</span></span>`;
       b.addEventListener('click', () => { chosen = i; showOptions(); });
       box.appendChild(b);
     });
     box.hidden = false;
     const best = options[options.length - 1];
-    note.textContent = best.nice > options[0].nice + 0.01
-      ? `With your +50% budget the walk averages ${stars(best.avg)}★ (${Math.round(best.nice * 100)}% on nice streets), up from ${stars(options[0].avg)}★ (${Math.round(options[0].nice * 100)}%) on the fastest route. Unrated streets count as 3★.`
+    note.textContent = best.avg > options[0].avg + 0.02
+      ? `With your +50% budget the walk averages ${stars(best.avg)}★ (${Math.round(best.nice * 100)}% on 4★+ streets), up from ${stars(options[0].avg)}★ (${Math.round(options[0].nice * 100)}%) on the fastest route. Unrated streets count as 3★.`
       : 'No nicer route fits within +50% here. The fastest route is already the nicest one available.';
     note.hidden = false;
     draw();
@@ -470,7 +470,11 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     const s = segs[picked];
     $('rName').textContent = s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street');
     const v = mine[s.key];
-    document.querySelectorAll('.rate3 button').forEach(b => b.setAttribute('aria-pressed', String(v !== undefined && Number(b.dataset.v) === v)));
+    document.querySelectorAll('.rate5 button').forEach(b => {
+      b.setAttribute('aria-pressed', String(v !== undefined && Number(b.dataset.v) === v));
+      b.classList.toggle('on', v !== undefined && Number(b.dataset.v) <= v + 1e-9);
+    });
+    $('rater').style.setProperty('--sel', v !== undefined ? css('--s' + binOf(v)) : 'var(--fg)');
     const ft = Math.round(s.len * 3.281);
     $('rInfo').textContent = v !== undefined
       ? `You rated this block. Routes now use your rating here.`
@@ -495,7 +499,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     updateNeighborhoods();
     $('clearMine').hidden = !n;
   }
-  document.querySelectorAll('.rate3 button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.rate5 button').forEach(b => b.addEventListener('click', () => {
     if (picked < 0) return;
     const k = segs[picked].key, v = Number(b.dataset.v);
     if (mine[k] === v) delete mine[k]; else mine[k] = v;
