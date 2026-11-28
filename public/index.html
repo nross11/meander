@@ -230,7 +230,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   const WALK_MS = 1.35;               // about 3 mph
   const LAMBDAS = [0, 0.3, 0.7, 1.2, 2, 3.5, 6, 10];
   const MAX_EXTRA = 0.5;               // nicer routes may take up to +50% time
-  const STORE = "street-mapper:my-ratings:v1";
+  const STORE = "meander:my-ratings:v1";
 
   const canvas = document.getElementById('map');
   const ctx = canvas.getContext('2d');
@@ -701,9 +701,9 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   // Hide/Show for the progress section only; remembered in this browser.
   function setProgHidden(h) {
     $('progBody').hidden = h; $('progToggle').textContent = h ? 'Show' : 'Hide'; $('progToggle').setAttribute('aria-expanded', String(!h));
-    try { localStorage.setItem('street-mapper:progress-hidden', h ? '1' : ''); } catch {}
+    try { localStorage.setItem('meander:progress-hidden', h ? '1' : ''); } catch {}
   }
-  try { if (localStorage.getItem('street-mapper:progress-hidden')) setProgHidden(true); } catch {}
+  try { if (localStorage.getItem('meander:progress-hidden')) setProgHidden(true); } catch {}
   $('progToggle').addEventListener('click', () => setProgHidden(!$('progBody').hidden));
   // ---------- neighborhoods: your completion per area ----------
   // Boundaries are NYC Planning's 2010 Neighborhood Tabulation Areas; some join several neighborhoods.

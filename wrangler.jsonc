@@ -1,6 +1,6 @@
 {
-  // Street Mapper: static app in public/, API in src/worker.js, ratings in D1.
-  "name": "street-mapper",
+  // Meander: static app in public/, API in src/worker.js, ratings in D1.
+  "name": "meander",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
