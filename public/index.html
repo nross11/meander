@@ -35,6 +35,7 @@
   --bg: #141815; --street: #3a5a85; --s0: #e0674a; --s1: #e08b4c; --s2: #e6b84a; --s3: #8cbf5a; --s4: #36c486;
   --route: #c09bff; --me: #4c8dff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark }
 html, body { height: 100%; }
+[hidden] { display: none !important; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; margin: 0; }
 #map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
 .panel {
@@ -62,53 +63,56 @@ h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--route); flex: none; }
 .dot.b { background: transparent; border: 2px solid var(--route); width: 7px; height: 7px; }
 .opts { display: flex; flex-direction: column; gap: 6px; }
-.opt { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: transparent; width: 100%; }
 .opt[aria-pressed="true"] { border-color: var(--route); box-shadow: inset 0 0 0 1px var(--route); }
-.opt .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); min-width: 54px; }
-.opt .t { font-family: var(--font-display); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; }
-.opt .t small { font-family: var(--font-body); font-weight: 500; font-size: 12px; color: var(--muted); margin-left: 6px; }
 .bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; width: 64px; }
 .bar i { display: block; height: 100%; background: var(--s4); }
-.opt .pct { font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-.opt .q { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .panel.min .more, .panel.min .opt[aria-pressed="false"] { display: none; }
 .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
-.legend { display: flex; gap: 10px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; align-items: center; }
-.ramp { display: inline-flex; height: 6px; width: 90px; border-radius: 3px; overflow: hidden; vertical-align: middle; }
-.ramp i { flex: 1; }
-.sw { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
-.sw.dash { background: repeating-linear-gradient(90deg, var(--fast) 0 4px, transparent 4px 7px); }
 button { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 .row { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
-.toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
 .toggle input { width: 16px; height: 16px; accent-color: var(--s4); }
-#status { font-size: 12px; color: var(--muted); }
-.rater { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.rater { display: flex; flex-direction: column; gap: 10px; }
 .rater .name { font-family: var(--font-display); font-weight: 600; font-size: 16px; }
-.rate5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-.rate5 button { padding: 8px 0 6px; border-width: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1; }
-.rate5 button .st { font-size: 24px; color: var(--line); }
-.rate5 button small { font-size: 11px; color: var(--muted); }
-.rate5 button.on .st { color: var(--sel); }
-.rate5 button.on { border-color: var(--sel); }
 .locate { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
   width: 44px; height: 44px; border-radius: 22px; padding: 0; display: grid; place-items: center; background: var(--card); color: var(--me); box-shadow: 0 1px 4px #0003; }
 .locate[aria-pressed="true"] { background: var(--me); color: #fff; }
 .locmsg { position: fixed; z-index: 3; right: 72px; bottom: calc(env(safe-area-inset-bottom, 0px) + 30px); margin: 0; max-width: 240px;
   background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--fg); }
-.prog { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
+.prog { display: flex; flex-direction: column; gap: 3px; }
 .prog .ptop { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; }
 .prog .ptop span:last-child { font-variant-numeric: tabular-nums; }
 .prog .bar { height: 6px; border-radius: 3px; background: var(--street); overflow: hidden; width: 100%; }
 .prog .bar i { display: block; height: 100%; width: 0; min-width: 0; background: var(--s4); }
-.nblist { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.nblist { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
 .nblist button { display: flex; justify-content: space-between; gap: 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; padding: 7px 10px; }
 .nblist button:last-child { border-bottom: 0; }
 .nblist button[aria-pressed="true"] { background: var(--chip); font-weight: 600; }
 .nblist button span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
-.demo-flag { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--s0); }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+button.link { border: 0; padding: 2px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; align-self: flex-start; background: none; }
+.opt { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; width: 100%; }
+.opt .t { font-family: var(--font-display); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; }
+.opt .t small { font-family: var(--font-body); font-weight: 500; font-size: 12.5px; color: var(--muted); margin-left: 8px; }
+.opt .sc { font-family: var(--font-display); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+.opt .sc span { color: var(--s2); margin-left: 2px; }
+.comm { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 14px; align-items: end; }
+.comm .avg { font-family: var(--font-display); font-weight: 600; font-size: 34px; line-height: 1; grid-row: 1 / 3; }
+.comm .avg .st { color: var(--s2); font-size: 22px; margin-left: 2px; }
+.comm .hist { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; align-items: end; height: 30px; }
+.comm .hist i { display: block; background: var(--muted); opacity: 0.45; border-radius: 2px 2px 0 0; min-height: 2px; }
+.comm .cnum { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.comm.none .avg { font-size: 15px; color: var(--muted); font-weight: 500; }
+.yours { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 8px; }
+.yours .lbl { font-size: 12px; color: var(--muted); }
+.rate5 { display: flex; gap: 2px; }
+.rate5 button { border: 0; padding: 0 2px; font-size: 28px; line-height: 1; color: var(--line); background: none; }
+.rate5 button.on { color: var(--sel); }
+.foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.foot a { color: inherit; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.demo-flag { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--s0); }
 </style>
 </head>
 <body>
@@ -117,73 +121,67 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 <canvas id="map" aria-label="Map of Brooklyn's walkable streets: blue until you rate them, then colored by your rating"></canvas>
 
 <section class="panel" id="panel" aria-live="polite">
-  <div class="head"><h1>Street Mapper</h1><button id="fold" type="button" aria-expanded="true">Hide details</button></div>
+  <div class="head"><h1>Street Mapper</h1><button id="fold" type="button" class="link" aria-expanded="true">Hide</button></div>
   <div class="tabs" role="group" aria-label="Mode">
     <button id="modeRoute" type="button" aria-pressed="true">Plan a walk</button>
     <button id="modeRate" type="button" aria-pressed="false">Rate streets</button>
   </div>
 
-  <div id="routeUI">
-    <p class="sub more" id="routeHelp">Tap a start, then an end. You'll get the fastest walk and the nicest walk within +10%, +25% and +50% extra time. Blue streets are ones you haven't rated yet; rated ones show your color. Everyone's ratings shape the routes but aren't drawn on the map.</p>
-    <div class="steps" style="margin-top:8px">
+  <div id="routeUI" class="stack">
+    <div class="steps">
       <span class="pin"><span class="dot"></span><span id="labA">Tap a start</span></span>
       <span class="pin"><span class="dot b"></span><span id="labB">then an end</span></span>
     </div>
-    <div class="opts" id="opts" style="margin-top:10px" hidden></div>
-    <p class="note more" id="rNote" style="margin-top:8px" hidden></p>
+    <div class="opts" id="opts" hidden></div>
+    <p class="note" id="rNote" hidden></p>
+    <button id="reset" type="button" class="link" hidden>Clear route</button>
   </div>
 
-  <div id="rateUI" hidden>
-    <p class="sub more">Tap any block on the map, then say how it feels to walk. In the real app this happens on your walk, for the block you're on.</p>
+  <div id="rateUI" class="stack" hidden>
+    <p class="note" id="rateHint">Tap a street to rate it.</p>
     <div class="rater" id="rater" hidden>
       <div class="name" id="rName">–</div>
-      <div class="rate5" role="group" aria-label="Rating, 1 to 5 stars">
-        <button type="button" data-v="0" aria-label="1 star" aria-pressed="false"><span class="st">★</span><small>1</small></button>
-        <button type="button" data-v="0.25" aria-label="2 stars" aria-pressed="false"><span class="st">★</span><small>2</small></button>
-        <button type="button" data-v="0.5" aria-label="3 stars" aria-pressed="false"><span class="st">★</span><small>3</small></button>
-        <button type="button" data-v="0.75" aria-label="4 stars" aria-pressed="false"><span class="st">★</span><small>4</small></button>
-        <button type="button" data-v="1" aria-label="5 stars" aria-pressed="false"><span class="st">★</span><small>5</small></button>
+      <div class="comm" id="rComm">
+        <div class="avg"><span id="cAvg">–</span><span class="st">★</span></div>
+        <div class="hist" id="cHist" aria-hidden="true"></div>
+        <div class="cnum" id="cNum"></div>
       </div>
-      <p class="note" id="rInfo"></p>
-      <p class="note" id="rComm"></p>
+      <div class="yours">
+        <span class="lbl">Your rating</span>
+        <div class="rate5" role="group" aria-label="Your rating, 1 to 5 stars">
+          <button type="button" data-v="0" aria-label="1 star" aria-pressed="false">★</button>
+          <button type="button" data-v="0.25" aria-label="2 stars" aria-pressed="false">★</button>
+          <button type="button" data-v="0.5" aria-label="3 stars" aria-pressed="false">★</button>
+          <button type="button" data-v="0.75" aria-label="4 stars" aria-pressed="false">★</button>
+          <button type="button" data-v="1" aria-label="5 stars" aria-pressed="false">★</button>
+        </div>
+        <button id="unrate" type="button" class="link" hidden>Remove</button>
+      </div>
     </div>
-    <div class="row more" style="margin-top:8px">
-      <button id="clearMine" type="button" hidden>Clear my ratings</button>
+    <div class="prog more">
+      <div class="ptop"><span>Brooklyn</span><span id="myPct">0%</span></div>
+      <div class="bar"><i id="myBar"></i></div>
     </div>
+    <div class="prog more" id="nbRow" hidden>
+      <div class="ptop"><span id="nbName">–</span><span id="nbPct">0%</span></div>
+      <div class="bar"><i id="nbBar"></i></div>
+    </div>
+    <div class="row more"><button id="nbToggle" type="button" class="link" aria-expanded="false" disabled>Neighborhoods</button><button id="nbSort" type="button" class="link" hidden>Sort: A–Z</button></div>
+    <div id="nbList" class="nblist more" hidden></div>
   </div>
 
-  <div class="prog more">
-    <div class="ptop"><span>Brooklyn</span><span id="myPct">0%</span></div>
-    <div class="bar"><i id="myBar"></i></div>
-    <span class="note" id="myCount">You haven't rated any of Brooklyn yet.</span>
+  <div class="foot more">
+    <label class="toggle"><input type="checkbox" id="demo" checked> Demo data <span class="demo-flag">made up</span></label>
+    <span id="status">Loading…</span>
+    <span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></span>
   </div>
-  <div class="prog more" id="nbRow" hidden>
-    <div class="ptop"><span id="nbName">–</span><span id="nbPct">0%</span></div>
-    <div class="bar"><i id="nbBar"></i></div>
-    <span class="note" id="nbCount"></span>
-  </div>
-  <div class="row more" style="margin-top:6px"><button id="nbToggle" type="button" aria-expanded="false" disabled>Neighborhoods</button><button id="nbSort" type="button" hidden>Sort: A–Z</button></div>
-  <div id="nbList" class="nblist more" hidden></div>
-
-  <div class="row">
-    <label class="toggle more"><input type="checkbox" id="demo" checked> Demo community scores <span class="demo-flag">made up</span></label>
-    <button id="reset" type="button">Clear route</button>
-  </div>
-  <div class="legend more">
-    <span><span class="sw" style="background:var(--street)"></span>Not rated yet</span>
-    <span>Your stars: 1 <span class="ramp"><i style="background:var(--s0)"></i><i style="background:var(--s1)"></i><i style="background:var(--s2)"></i><i style="background:var(--s3)"></i><i style="background:var(--s4)"></i></span> 5</span>
-    <span><span class="sw" style="background:var(--route)"></span>Chosen</span>
-    <span><span class="sw dash"></span>Fastest</span>
-  </div>
-  <p class="note more" id="status">Loading Brooklyn's streets…</p>
-  <p class="note more">Your ratings are saved in this browser only, until sign-in arrives. Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a>. Neighborhoods: NYC Planning 2010 Neighborhood Tabulation Areas.</p>
 </section>
 
 <script>
 (() => {
   const WALK_MS = 1.35;               // about 3 mph
   const LAMBDAS = [0, 0.3, 0.7, 1.2, 2, 3.5, 6, 10];
-  const BUDGETS = [["Fastest", 0], ["+10%", 0.10], ["+25%", 0.25], ["+50%", 0.50]];
+  const MAX_EXTRA = 0.5;               // nicer routes may take up to +50% time
   const STORE = "street-mapper:my-ratings:v1";
 
   const canvas = document.getElementById('map');
@@ -339,7 +337,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     buildGrids();
     refreshScores(); updateMine(); loadNeighborhoods();
     resize(); fit(minx, miny, maxx, maxy); draw();
-    $('status').textContent = `${d.segments.length.toLocaleString()} blocks loaded.`;
+    $('status').textContent = '';
   }).catch(() => { $('status').textContent = 'The street data did not load. Reload the page to try again.'; });
 
   // ---------- lookups ----------
@@ -416,16 +414,22 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     for (const e of out) { m += segs[e].len; wsum += segs[e].len * score[e]; if (score[e] >= NICE) good += segs[e].len; }
     return { segs: out, meters: m, nice: m ? good / m : 0, avg: m ? wsum / m : 0.5 };
   }
+  // Options: the fastest walk, the nicest walk within +50% time, and sometimes one in
+  // between that gets most of the gain for less time. Only routes that are clearly nicer.
   function plan() {
     const runs = LAMBDAS.map(l => dijkstra(A, B, l)).filter(Boolean);
     if (!runs.length) { options = []; showOptions(); return; }
-    const fastest = runs[0];
-    options = [];
-    for (const [label, extra] of BUDGETS) {
-      const cap = fastest.meters * (1 + extra) + 1;
-      let best = fastest;
-      for (const r of runs) if (r.meters <= cap && r.avg > best.avg + 1e-6) best = r;
-      options.push({ ...best, label, extra });
+    const fastest = runs[0], cap = fastest.meters * (1 + MAX_EXTRA) + 1;
+    const ok = runs.filter(r => r.meters <= cap).sort((a, b) => a.meters - b.meters);
+    const front = [];                       // each one longer and nicer than the last
+    for (const r of ok) if (!front.length || r.avg > front[front.length - 1].avg + 1e-6) front.push(r);
+    options = [fastest];
+    const best = front[front.length - 1];
+    const MIN_GAIN = 0.05;                  // 0.2 stars
+    if (best !== fastest && best.avg - fastest.avg >= MIN_GAIN) {
+      const mid = front.find(r => r !== fastest && r !== best && r.avg - fastest.avg >= (best.avg - fastest.avg) * 0.6);
+      if (mid && best.avg - mid.avg >= MIN_GAIN && (best.meters - mid.meters) / WALK_MS >= 120) options.push(mid);
+      options.push(best);
     }
     chosen = options.length - 1;
     showOptions();
@@ -436,25 +440,21 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   function showOptions() {
     const box = $('opts'); box.innerHTML = '';
     const note = $('rNote');
-    if (!options.length) { box.hidden = true; note.textContent = A != null && B != null ? 'No walkable connection between these two points.' : ''; note.hidden = !note.textContent; draw(); return; }
+    $('reset').hidden = A == null;
+    if (!options.length) { box.hidden = true; note.textContent = A != null && B != null ? 'No walkable connection between these points.' : ''; note.hidden = !note.textContent; draw(); return; }
     const base = options[0].meters;
     options.forEach((o, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-pressed', String(i === chosen));
-      const add = Math.round((o.meters - base) / WALK_MS / 60);
-      const same = i > 0 && o.segs.length === options[i - 1].segs.length && o.meters === options[i - 1].meters;
-      b.innerHTML = `<span class="lbl">${o.label}</span>
-        <span class="t">${fmtMin(o.meters)}<small>${i === 0 ? 'fastest' : add <= 0 ? 'no extra time' : '+' + add + ' min'}${same ? ' · same route' : ''}</small></span>
-        <span class="q"><span class="bar"><i style="width:${Math.round(o.nice * 100)}%"></i></span><span class="pct">${stars(o.avg)}★ · ${Math.round(o.nice * 100)}% 4★+</span></span>`;
+      const add = Math.max(1, Math.round((o.meters - base) / WALK_MS / 60));
+      b.innerHTML = `<span class="t">${fmtMin(o.meters)}<small>${i === 0 ? 'fastest' : '+' + add + ' min'}</small></span>
+        <span class="sc">${stars(o.avg)}<span>★</span></span>`;
       b.addEventListener('click', () => { chosen = i; showOptions(); });
       box.appendChild(b);
     });
     box.hidden = false;
-    const best = options[options.length - 1];
-    note.textContent = best.avg > options[0].avg + 0.02
-      ? `With your +50% budget the walk averages ${stars(best.avg)}★ (${Math.round(best.nice * 100)}% on 4★+ streets), up from ${stars(options[0].avg)}★ (${Math.round(options[0].nice * 100)}%) on the fastest route. Unrated streets count as 3★.`
-      : 'No nicer route fits within +50% here. The fastest route is already the nicest one available.';
-    note.hidden = false;
+    note.textContent = options.length === 1 ? 'No nicer route within +50% time.' : '';
+    note.hidden = !note.textContent;
     draw();
   }
 
@@ -466,50 +466,53 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   }
   function showRater() {
     const r = $('rater');
+    $('rateHint').hidden = picked >= 0;
     if (picked < 0) { r.hidden = true; return; }
     const s = segs[picked];
     $('rName').textContent = s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street');
+    // Everyone else's rating for this one block, shown only when you tap it.
+    const n = $('demo').checked ? communityCount(picked) : 0;
+    const comm = $('rComm'); comm.classList.toggle('none', !n);
+    if (n) {
+      const avg = 1 + 4 * demoScore[picked];
+      $('cAvg').textContent = avg.toFixed(1);
+      const w = [1, 2, 3, 4, 5].map(k => Math.exp(-((k - avg) ** 2) / 1.2));
+      const top = Math.max(...w);
+      $('cHist').innerHTML = w.map(x => `<i style="height:${Math.round(100 * x / top)}%"></i>`).join('');
+      $('cNum').textContent = `${n} walker${n === 1 ? '' : 's'} · made-up demo`;
+    } else {
+      $('cAvg').textContent = 'No community ratings yet'; $('cHist').innerHTML = ''; $('cNum').textContent = '';
+    }
+    comm.querySelector('.avg .st').hidden = !n;
     const v = mine[s.key];
     document.querySelectorAll('.rate5 button').forEach(b => {
       b.setAttribute('aria-pressed', String(v !== undefined && Number(b.dataset.v) === v));
       b.classList.toggle('on', v !== undefined && Number(b.dataset.v) <= v + 1e-9);
     });
-    $('rater').style.setProperty('--sel', v !== undefined ? css('--s' + binOf(v)) : 'var(--fg)');
-    const ft = Math.round(s.len * 3.281);
-    $('rInfo').textContent = v !== undefined
-      ? `You rated this block. Routes now use your rating here.`
-      : `${ft} ft block. You haven't rated it.`;
-    // Everyone else's rating for this one block, shown only when you tap it.
-    const n = $('demo').checked ? communityCount(picked) : 0;
-    $('rComm').textContent = n
-      ? `Community: ${stars(demoScore[picked])}★ from ${n} walker${n === 1 ? '' : 's'} (made-up demo data).`
-      : 'Community: no ratings yet.';
+    r.style.setProperty('--sel', v !== undefined ? css('--s' + binOf(v)) : 'var(--fg)');
+    $('unrate').hidden = v === undefined;
     r.hidden = false;
   }
   function updateMine() {
-    const n = Object.keys(mine).length;
     let done = 0;
-    if (n) for (const s of segs) if (s.key in mine) done += s.len;
+    for (const s of segs) if (s.key in mine) done += s.len;
     const pct = totalLen ? 100 * done / totalLen : 0;
     $('myPct').textContent = pctText(pct) + '%';
-    $('myCount').textContent = n
-      ? `${n.toLocaleString()} of ${segs.length.toLocaleString()} blocks rated, by street length.`
-      : "You haven't rated any of Brooklyn yet.";
     $('myBar').style.width = barWidth(pct);
     updateNeighborhoods();
-    $('clearMine').hidden = !n;
   }
-  document.querySelectorAll('.rate5 button').forEach(b => b.addEventListener('click', () => {
+  function rate(v) {
     if (picked < 0) return;
-    const k = segs[picked].key, v = Number(b.dataset.v);
-    if (mine[k] === v) delete mine[k]; else mine[k] = v;
+    const k = segs[picked].key;
+    if (v === undefined) delete mine[k]; else mine[k] = v;
     saveMine(); score[picked] = currentScore(picked); buildBins(); updateMine(); showRater(); draw();
-  }));
-  $('clearMine').addEventListener('click', () => { mine = {}; saveMine(); refreshScores(); updateMine(); showRater(); if (A != null && B != null) plan(); draw(); });
+  }
+  document.querySelectorAll('.rate5 button').forEach(b => b.addEventListener('click', () => rate(Number(b.dataset.v))));
+  $('unrate').addEventListener('click', () => rate(undefined));
 
   // ---------- modes and controls ----------
   function setMode(m) {
-    mode = m; $('reset').hidden = m !== 'route';
+    mode = m;
     $('modeRoute').setAttribute('aria-pressed', String(m === 'route'));
     $('modeRate').setAttribute('aria-pressed', String(m === 'rate'));
     $('routeUI').hidden = m !== 'route'; $('rateUI').hidden = m !== 'rate';
@@ -521,7 +524,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   $('demo').addEventListener('change', () => { refreshScores(); showRater(); if (A != null && B != null) plan(); draw(); });
   $('reset').addEventListener('click', () => { A = B = null; options = []; $('labA').textContent = 'Tap a start'; $('labB').textContent = 'then an end'; showOptions(); });
 
-  function fold(min) { $('panel').classList.toggle('min', min); $('fold').textContent = min ? 'Show details' : 'Hide details'; $('fold').setAttribute('aria-expanded', String(!min)); }
+  function fold(min) { $('panel').classList.toggle('min', min); $('fold').textContent = min ? 'Show' : 'Hide'; $('fold').setAttribute('aria-expanded', String(!min)); }
   $('fold').addEventListener('click', () => fold(!$('panel').classList.contains('min')));
   // ---------- neighborhoods: your completion per area ----------
   // Boundaries are NYC Planning's 2010 Neighborhood Tabulation Areas; some join several neighborhoods.
@@ -564,7 +567,6 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
       $('nbName').textContent = nbNames[nbSel];
       $('nbPct').textContent = pctText(pctOf(nbSel)) + '%';
       $('nbBar').style.width = barWidth(pctOf(nbSel));
-      $('nbCount').textContent = `${cnt[nbSel].toLocaleString()} of ${nbCnt[nbSel].toLocaleString()} blocks rated here.`;
     }
     const list = $('nbList'); if (list.hidden) return;
     const order = nbNames.map((_, j) => j);
