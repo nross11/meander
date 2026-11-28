@@ -71,14 +71,14 @@ h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin
 .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
 button { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
-.row { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.row { display: flex; gap: 8px; justify-content: flex-start; align-items: center; flex-wrap: wrap; }
 .toggle input { width: 16px; height: 16px; accent-color: var(--s4); }
 .rater { display: flex; flex-direction: column; gap: 10px; }
 .rater .name { font-family: var(--font-display); font-weight: 600; font-size: 16px; }
-.locate { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
-  width: 44px; height: 44px; border-radius: 22px; padding: 0; display: grid; place-items: center; background: var(--card); color: var(--me); box-shadow: 0 1px 4px #0003; }
+.locate { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+  width: 48px; height: 48px; border-radius: 24px; border: 1px solid var(--line); padding: 0; display: grid; place-items: center; background: var(--card); color: var(--me); box-shadow: 0 1px 4px #0003; }
 .locate[aria-pressed="true"] { background: var(--me); color: #fff; }
-.locmsg { position: fixed; z-index: 3; right: 72px; bottom: calc(env(safe-area-inset-bottom, 0px) + 30px); margin: 0; max-width: 240px;
+.locmsg { position: fixed; z-index: 3; right: 76px; bottom: calc(env(safe-area-inset-bottom, 0px) + 46px); margin: 0; max-width: 240px;
   background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--fg); }
 .prog { display: flex; flex-direction: column; gap: 3px; }
 .prog .ptop { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; }
@@ -91,7 +91,14 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 .nblist button[aria-pressed="true"] { background: var(--chip); font-weight: 600; }
 .nblist button span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
-button.link { border: 0; padding: 2px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; align-self: flex-start; background: none; }
+button.link { border: 1px solid var(--line); background: var(--chip); color: var(--fg); font-weight: 500; font-size: 12.5px;
+  padding: 6px 12px; border-radius: 999px; align-self: flex-start; transition: background .15s, border-color .15s; }
+button.link:hover:not(:disabled) { border-color: var(--muted); }
+button.link:active:not(:disabled) { transform: translateY(1px); }
+button.link:disabled { opacity: .5; cursor: default; }
+button.link.quiet { background: transparent; }
+button.link.danger { color: var(--s0); }
+.head button.link { padding: 4px 10px; font-size: 12px; }
 .opt { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; width: 100%; }
 .opt .t { font-family: var(--font-display); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; }
 .opt .t small { font-family: var(--font-body); font-weight: 500; font-size: 12.5px; color: var(--muted); margin-left: 8px; }
@@ -155,7 +162,7 @@ button.link { border: 0; padding: 2px 0; color: var(--muted); text-decoration: u
           <button type="button" data-v="0.75" aria-label="4 stars" aria-pressed="false">★</button>
           <button type="button" data-v="1" aria-label="5 stars" aria-pressed="false">★</button>
         </div>
-        <button id="unrate" type="button" class="link" hidden>Remove</button>
+        <button id="unrate" type="button" class="link quiet danger" hidden>Remove</button>
       </div>
     </div>
     <div class="prog more">
@@ -166,7 +173,7 @@ button.link { border: 0; padding: 2px 0; color: var(--muted); text-decoration: u
       <div class="ptop"><span id="nbName">–</span><span id="nbPct">0%</span></div>
       <div class="bar"><i id="nbBar"></i></div>
     </div>
-    <div class="row more"><button id="nbToggle" type="button" class="link" aria-expanded="false" disabled>Neighborhoods</button><button id="nbSort" type="button" class="link" hidden>Sort: A–Z</button></div>
+    <div class="row more"><button id="nbToggle" type="button" class="link" aria-expanded="false" disabled>Neighborhoods</button><button id="nbSort" type="button" class="link quiet" hidden>Sort: A–Z</button></div>
     <div id="nbList" class="nblist more" hidden></div>
   </div>
 
@@ -335,7 +342,7 @@ button.link { border: 0; padding: 2px 0; color: var(--muted); text-decoration: u
     adj = Array.from({ length: xs.length }, () => []);
     for (const [a, b, len, i] of edges) { adj[a].push(b, len, i); adj[b].push(a, len, i); }
     buildGrids();
-    refreshScores(); updateMine(); loadNeighborhoods();
+    refreshScores(); updateMine(); loadNeighborhoods(); startLocating(false);
     resize(); fit(minx, miny, maxx, maxy); draw();
     $('status').textContent = '';
   }).catch(() => { $('status').textContent = 'The street data did not load. Reload the page to try again.'; });
@@ -614,24 +621,31 @@ button.link { border: 0; padding: 2px 0; color: var(--muted); text-decoration: u
     view.s = sc; view.x = W / 2 - sc * me.x; view.y = H / 2 - sc * me.y + (W < 600 ? 80 : 0);
     draw();
   }
-  $('locate').addEventListener('click', () => {
-    if (watchId != null) { centerOnMe(); return; }
-    if (!navigator.geolocation) { locMsg("This browser can't share your location."); return; }
-    locMsg('Finding you…');
-    let first = true;
-    watchId = navigator.geolocation.watchPosition(pos => {
+  // Starts on page load (the browser asks once), and the button re-centers on you.
+  function startLocating(fromButton) {
+    if (!navigator.geolocation) { if (fromButton) locMsg("This browser can't share your location."); return; }
+    if (fromButton) locMsg('Finding you…');
+    let first = true, highAcc = true;
+    const ok = pos => {
       const { longitude: lon, latitude: lat, accuracy } = pos.coords;
       const [x, y] = P(lon, lat);
       me = { x, y, acc: accuracy };
       $('locate').setAttribute('aria-pressed', 'true');
       const inBk = lon > -74.06 && lon < -73.83 && lat > 40.56 && lat < 40.74;
       locMsg(inBk ? '' : "You're outside Brooklyn. The map only covers Brooklyn for now.");
-      if (first) { first = false; centerOnMe(); } else draw();
-    }, err => {
+      if (first) { first = false; if (inBk || fromButton) centerOnMe(); else draw(); } else draw();
+    };
+    const fail = err => {
       navigator.geolocation.clearWatch(watchId); watchId = null;
-      locMsg(err.code === 1 ? 'Location is blocked. Allow it for this site in your browser settings.' : "Couldn't get your location. Try again.");
-    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
-  });
+      if (err.code === 3 && highAcc) { highAcc = false; watchId = navigator.geolocation.watchPosition(ok, fail, { enableHighAccuracy: false, maximumAge: 30000, timeout: 30000 }); return; }
+      $('locate').setAttribute('aria-pressed', 'false');
+      locMsg(err.code === 1
+        ? 'Location is off for this site. Tap the button after allowing it in your browser settings.'
+        : "Couldn't find your location. Tap the button to try again.");
+    };
+    watchId = navigator.geolocation.watchPosition(ok, fail, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+  }
+  $('locate').addEventListener('click', () => { if (watchId != null && me) centerOnMe(); else { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; startLocating(true); } });
 
   function tap(sx, sy) {
     if (!bins) return;
