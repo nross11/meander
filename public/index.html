@@ -7,152 +7,263 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
 <style>
-/* Layout: one-screen map; a compact control card floats top-left, route result below it. */
+/* Layout: one-screen map; a compact control card floats top-left. Streets are colored by score. */
 :root {
   padding-top: env(safe-area-inset-top, 0px);
-  --bg: #eef0ec;        /* paper-grey ground, slight green bias */
-  --street: #9aa29a;    /* unrated street */
-  --path: #6f9a74;      /* park paths and footways */
-  --major: #7d847d;     /* avenues */
-  --route: #d2532f;     /* the walk */
+  --bg: #eef0ec;
+  --street: #9aa29a;      /* unrated */
+  --s0: #c4553a;          /* meh */
+  --s1: #d9a441;
+  --s2: #9aa29a;          /* neutral */
+  --s3: #6fae7a;
+  --s4: #1f8a5a;          /* great */
+  --route: #2f5fd2;       /* chosen walk */
+  --fast: #1d221e;        /* fastest walk, dashed */
   --fg: #1d221e;
   --muted: #5d665f;
   --card: #ffffffee;
   --line: #d6dbd4;
-  --a: #1d221e;
+  --chip: #f3f5f2;
   --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #141815; --street: #4f5852; --path: #4f7d57; --major: #6b746d; --route: #ff7a50;
-  --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --a: #e8ece7; color-scheme: dark } }
+  --bg: #141815; --street: #4f5852; --s0: #e0674a; --s1: #e2b04f; --s2: #4f5852; --s3: #5fa06b; --s4: #36c486;
+  --route: #6f9bff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark } }
 :root[data-theme="dark"] {
-  --bg: #141815; --street: #4f5852; --path: #4f7d57; --major: #6b746d; --route: #ff7a50;
-  --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --a: #e8ece7; color-scheme: dark }
+  --bg: #141815; --street: #4f5852; --s0: #e0674a; --s1: #e2b04f; --s2: #4f5852; --s3: #5fa06b; --s4: #36c486;
+  --route: #6f9bff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark }
 html, body { height: 100%; }
-body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; margin: 0; }
 #map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
 .panel {
   position: fixed; z-index: 2;
   top: calc(env(safe-area-inset-top, 0px) + 12px);
   left: max(16px, env(safe-area-inset-left, 0px));
-  width: min(340px, calc(100% - 32px));
+  width: min(360px, calc(100% - 32px));
+  max-height: calc(100% - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px;
   padding-block: 14px; padding-inline: 16px;
   display: flex; flex-direction: column; gap: 10px;
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px); box-sizing: border-box;
 }
 h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 0; letter-spacing: -0.01em; }
 .sub { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 0; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tabs button { border: 0; border-radius: 0; padding: 8px; font-weight: 500; }
+.tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .steps { display: flex; gap: 8px; font-size: 12.5px; align-items: center; flex-wrap: wrap; }
-.pin { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); }
-.pin.on { border-color: var(--route); }
-.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--route); }
+.pin { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); max-width: 100%; }
+.pin span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--route); flex: none; }
 .dot.b { background: transparent; border: 2px solid var(--route); width: 7px; height: 7px; }
-.result { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
-.result div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.k { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.v { font-family: var(--font-display); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.opts { display: flex; flex-direction: column; gap: 6px; }
+.opt { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: transparent; width: 100%; }
+.opt[aria-pressed="true"] { border-color: var(--route); box-shadow: inset 0 0 0 1px var(--route); }
+.opt .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); min-width: 54px; }
+.opt .t { font-family: var(--font-display); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; }
+.opt .t small { font-family: var(--font-body); font-weight: 500; font-size: 12px; color: var(--muted); margin-left: 6px; }
+.bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; width: 64px; }
+.bar i { display: block; height: 100%; background: var(--s4); }
+.opt .pct { font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.opt .q { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.panel.min .more, .panel.min .opt[aria-pressed="false"] { display: none; }
 .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
-.legend { display: flex; gap: 12px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+.legend { display: flex; gap: 10px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; align-items: center; }
+.ramp { display: inline-flex; height: 6px; width: 90px; border-radius: 3px; overflow: hidden; vertical-align: middle; }
+.ramp i { flex: 1; }
 .sw { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.sw.dash { background: repeating-linear-gradient(90deg, var(--fast) 0 4px, transparent 4px 7px); }
 button { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
-.row { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+.row { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
+.toggle input { width: 16px; height: 16px; accent-color: var(--s4); }
 #status { font-size: 12px; color: var(--muted); }
+.rater { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.rater .name { font-family: var(--font-display); font-weight: 600; font-size: 16px; }
+.rate3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rate3 button { padding: 12px 6px; font-weight: 600; font-size: 14px; border-width: 2px; }
+.rate3 .r0 { border-color: var(--s0); }
+.rate3 .r1 { border-color: var(--s2); }
+.rate3 .r2 { border-color: var(--s4); }
+.rate3 button[aria-pressed="true"] { color: var(--bg); }
+.rate3 .r0[aria-pressed="true"] { background: var(--s0); }
+.rate3 .r1[aria-pressed="true"] { background: var(--fg); }
+.rate3 .r2[aria-pressed="true"] { background: var(--s4); }
+.demo-flag { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--s0); }
 </style>
 </head>
 <body>
-<canvas id="map" aria-label="Map of Brooklyn's walkable streets"></canvas>
+<canvas id="map" aria-label="Map of Brooklyn's walkable streets colored by how nice they are"></canvas>
 
-<section class="panel" aria-live="polite">
-  <h1>Brooklyn street graph</h1>
-  <p class="sub">Every walkable street and path in Brooklyn from OpenStreetMap, split into blocks. Tap two points to get the fastest walk. No street has a rating yet, so all streets are drawn the same.</p>
-  <div class="steps">
-    <span class="pin" id="pinA"><span class="dot"></span><span id="labA">Tap a start</span></span>
-    <span class="pin" id="pinB"><span class="dot b"></span><span id="labB">then an end</span></span>
+<section class="panel" id="panel" aria-live="polite">
+  <div class="head"><h1>Street Mapper</h1><button id="fold" type="button" aria-expanded="true">Hide details</button></div>
+  <div class="tabs" role="group" aria-label="Mode">
+    <button id="modeRoute" type="button" aria-pressed="true">Plan a walk</button>
+    <button id="modeRate" type="button" aria-pressed="false">Rate streets</button>
   </div>
-  <div class="result" id="result" hidden>
-    <div><span class="k">Walk</span><span class="v" id="rTime">–</span></div>
-    <div><span class="k">Distance</span><span class="v" id="rDist">–</span></div>
-    <div><span class="k">Blocks</span><span class="v" id="rBlocks">–</span></div>
+
+  <div id="routeUI">
+    <p class="sub more" id="routeHelp">Tap a start, then an end. You'll get the fastest walk and the nicest walk within +10%, +25% and +50% extra time.</p>
+    <div class="steps" style="margin-top:8px">
+      <span class="pin"><span class="dot"></span><span id="labA">Tap a start</span></span>
+      <span class="pin"><span class="dot b"></span><span id="labB">then an end</span></span>
+    </div>
+    <div class="opts" id="opts" style="margin-top:10px" hidden></div>
+    <p class="note more" id="rNote" style="margin-top:8px" hidden></p>
   </div>
-  <p class="note" id="rNote" hidden></p>
-  <div class="legend">
-    <span><span class="sw" style="background:var(--major)"></span>Avenues</span>
-    <span><span class="sw" style="background:var(--street)"></span>Streets</span>
-    <span><span class="sw" style="background:var(--path)"></span>Paths</span>
-    <span><span class="sw" style="background:var(--route)"></span>Your walk</span>
+
+  <div id="rateUI" hidden>
+    <p class="sub more">Tap any block on the map, then say how it feels to walk. In the real app this happens on your walk, for the block you're on.</p>
+    <div class="rater" id="rater" hidden>
+      <div class="name" id="rName">–</div>
+      <div class="rate3" role="group" aria-label="Rating">
+        <button type="button" class="r0" data-v="0" aria-pressed="false">Meh</button>
+        <button type="button" class="r1" data-v="0.5" aria-pressed="false">Nice</button>
+        <button type="button" class="r2" data-v="1" aria-pressed="false">Great</button>
+      </div>
+      <p class="note" id="rInfo"></p>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <span class="note" id="myCount">You haven't rated any blocks yet.</span>
+      <button id="clearMine" type="button" hidden>Clear my ratings</button>
+    </div>
   </div>
+
   <div class="row">
-    <span id="status">Loading 87,734 blocks…</span>
-    <button id="reset" type="button">Clear</button>
+    <label class="toggle"><input type="checkbox" id="demo" checked> Demo scores <span class="demo-flag">made up</span></label>
+    <button id="reset" type="button">Clear route</button>
   </div>
-  <p class="note">Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a></p>
+  <div class="legend more">
+    <span>Meh <span class="ramp"><i style="background:var(--s0)"></i><i style="background:var(--s1)"></i><i style="background:var(--s2)"></i><i style="background:var(--s3)"></i><i style="background:var(--s4)"></i></span> Great</span>
+    <span><span class="sw" style="background:var(--route)"></span>Chosen</span>
+    <span><span class="sw dash"></span>Fastest</span>
+  </div>
+  <p class="note more" id="status">Loading Brooklyn's streets…</p>
+  <p class="note more">Your ratings are saved in this browser only, until sign-in arrives. Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a></p>
 </section>
 
 <script>
 (() => {
-  const WALK_MS = 1.35; // about 4.9 km/h
+  const WALK_MS = 1.35;               // about 3 mph
+  const LAMBDAS = [0, 0.3, 0.7, 1.2, 2, 3.5, 6, 10];
+  const BUDGETS = [["Fastest", 0], ["+10%", 0.10], ["+25%", 0.25], ["+50%", 0.50]];
+  const STORE = "street-mapper:my-ratings:v1";
+
   const canvas = document.getElementById('map');
   const ctx = canvas.getContext('2d');
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const $ = id => document.getElementById(id);
   let W = 0, H = 0, dpr = 1;
-  let view = { s: 1, x: 0, y: 0 }; // screen = world * s + (x, y)
-  let paths = null, routeIdx = [], A = null, B = null;
-  let lat0 = 40.65, kx = Math.cos(lat0 * Math.PI / 180);
+  const view = { s: 1, x: 0, y: 0 };
+  const kx = Math.cos(40.65 * Math.PI / 180);
   const P = (lon, lat) => [lon * kx * 111320, -lat * 110540];
 
-  // Graph
-  let nodeX, nodeY, adj, segs, kinds, names;
+  let segs, nodeX, nodeY, adj, score, demoScore, bins = null;
+  let mode = 'route', A = null, B = null, options = [], chosen = 0, picked = -1;
+  let mine = {};
+  try { mine = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { mine = {}; }
+  const saveMine = () => { try { localStorage.setItem(STORE, JSON.stringify(mine)); } catch {} };
 
+  // ---------- made-up scores ----------
+  // Bumps over neighborhoods many people find pleasant, penalties for big roads, plus noise.
+  // This is placeholder data to show how routing behaves, not a claim about any street.
+  const SPOTS = [
+    [40.6960, -73.9950, 0.40, 900],  // Brooklyn Heights
+    [40.6720, -73.9790, 0.30, 1200], // Park Slope
+    [40.6890, -73.9740, 0.30, 700],  // Fort Greene
+    [40.6602, -73.9690, 0.45, 1300], // Prospect Park
+    [40.6830, -73.9960, 0.30, 800],  // Cobble Hill / Carroll Gardens
+    [40.6420, -73.9640, 0.30, 900],  // Ditmas Park
+    [40.6820, -73.9420, 0.25, 900],  // Bed-Stuy brownstones
+    [40.7030, -73.9880, 0.25, 500],  // DUMBO
+    [40.7220, -73.9510, 0.20, 900],  // Greenpoint
+  ];
+  const KIND = { primary: 0.18, primary_link: 0.15, secondary: 0.3, secondary_link: 0.25, tertiary: 0.42, tertiary_link: 0.4,
+    residential: 0.5, living_street: 0.65, unclassified: 0.4, service: 0.3, track: 0.5,
+    footway: 0.68, path: 0.72, pedestrian: 0.7, steps: 0.5, cycleway: 0.6 };
+  function hash(i) { let x = (i + 1) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) / 4294967296; }
+  function fakeScore(s, i, lon, lat) {
+    let v = KIND[s.kind] ?? 0.45;
+    for (const [la, lo, amp, r] of SPOTS) {
+      const d = Math.hypot((lat - la) * 110540, (lon - lo) * kx * 111320);
+      v += amp * Math.exp(-(d * d) / (2 * r * r));
+    }
+    v += (hash(i) - 0.5) * 0.25;
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function currentScore(i) {
+    const k = segs[i].key;
+    if (k in mine) return mine[k];
+    return $('demo').checked ? demoScore[i] : 0.5;
+  }
+  function refreshScores() {
+    for (let i = 0; i < segs.length; i++) score[i] = currentScore(i);
+    buildBins();
+  }
+  function binOf(v) { return v < 0.25 ? 0 : v < 0.42 ? 1 : v < 0.58 ? 2 : v < 0.75 ? 3 : 4; }
+  function buildBins() {
+    bins = [0, 1, 2, 3, 4].map(() => new Path2D());
+    for (let i = 0; i < segs.length; i++) addSeg(bins[binOf(score[i])], i);
+  }
+
+  // ---------- drawing ----------
   function resize() {
     dpr = window.devicePixelRatio || 1;
     W = canvas.clientWidth; H = canvas.clientHeight;
     canvas.width = W * dpr; canvas.height = H * dpr;
     draw();
   }
-
   function fit(minx, miny, maxx, maxy) {
     const s = Math.min(W / (maxx - minx), H / (maxy - miny)) * 0.92;
-    view.s = s;
-    view.x = W / 2 - s * (minx + maxx) / 2;
-    view.y = H / 2 - s * (miny + maxy) / 2 + (W < 600 ? 90 : 0);
+    view.s = s; view.x = W / 2 - s * (minx + maxx) / 2; view.y = H / 2 - s * (miny + maxy) / 2 + (W < 600 ? 120 : 0);
   }
-
+  function addSeg(p, i) {
+    const c = segs[i].c;
+    p.moveTo(c[0], c[1]);
+    for (let j = 2; j < c.length; j += 2) p.lineTo(c[j], c[j + 1]);
+  }
+  function routePath(list) { const p = new Path2D(); for (const i of list) addSeg(p, i); return p; }
   function draw() {
-    if (!paths) return;
+    if (!bins) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = css('--bg'); ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(view.s * dpr, 0, 0, view.s * dpr, view.x * dpr, view.y * dpr);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const px = v => v / view.s;
-    const zoomBoost = Math.min(2.2, Math.max(0.6, view.s * 4));
-    ctx.strokeStyle = css('--path'); ctx.lineWidth = px(0.8 * zoomBoost); ctx.stroke(paths.path);
-    ctx.strokeStyle = css('--street'); ctx.lineWidth = px(0.9 * zoomBoost); ctx.stroke(paths.street);
-    ctx.strokeStyle = css('--major'); ctx.lineWidth = px(1.6 * zoomBoost); ctx.stroke(paths.major);
-    if (routeIdx.length) {
-      const r = new Path2D();
-      for (const i of routeIdx) addSeg(r, i);
-      ctx.strokeStyle = css('--route'); ctx.lineWidth = px(4.5); ctx.stroke(r);
+    const w = Math.min(2.6, Math.max(0.7, view.s * 4));
+    const colored = $('demo').checked || Object.keys(mine).length > 0;
+    const order = [2, 1, 3, 0, 4];
+    for (const b of order) {
+      ctx.strokeStyle = colored ? css('--s' + b) : css('--street');
+      ctx.lineWidth = px(w * (b === 2 ? 0.8 : 1.15)); ctx.stroke(bins[b]);
+    }
+    if (options.length) {
+      const fast = options[0];
+      ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = css('--fast'); ctx.lineWidth = px(2.2); ctx.stroke(routePath(fast.segs));
+      ctx.setLineDash([]);
+      const c = options[chosen];
+      if (chosen !== 0 || options.length === 1) { ctx.strokeStyle = css('--route'); ctx.lineWidth = px(5); ctx.stroke(routePath(c.segs)); }
+      else { ctx.strokeStyle = css('--route'); ctx.lineWidth = px(5); ctx.stroke(routePath(c.segs)); }
+    }
+    if (picked >= 0) {
+      ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath([picked])); ctx.globalAlpha = 1;
+      ctx.strokeStyle = css('--s' + binOf(score[picked])); ctx.lineWidth = px(5); ctx.stroke(routePath([picked]));
     }
     for (const [pt, hollow] of [[A, false], [B, true]]) {
-      if (!pt) continue;
+      if (pt == null) continue;
       ctx.beginPath(); ctx.arc(nodeX[pt], nodeY[pt], px(7), 0, Math.PI * 2);
       ctx.fillStyle = hollow ? css('--bg') : css('--route'); ctx.fill();
       ctx.lineWidth = px(3); ctx.strokeStyle = css('--route'); ctx.stroke();
     }
   }
 
-  function addSeg(p, i) {
-    const c = segs[i].c;
-    p.moveTo(c[0], c[1]);
-    for (let j = 2; j < c.length; j += 2) p.lineTo(c[j], c[j + 1]);
-  }
-
-  // Load data
+  // ---------- data ----------
   fetch('map_segments.json').then(r => r.json()).then(d => {
-    kinds = d.kinds; names = d.names;
     const key = new Map(); const xs = [], ys = [];
     const nodeOf = (lon, lat) => {
       const k = lon.toFixed(5) + ',' + lat.toFixed(5);
@@ -161,11 +272,10 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
       return id;
     };
     segs = new Array(d.segments.length);
-    const edges = [];
+    demoScore = new Float32Array(d.segments.length);
+    score = new Float32Array(d.segments.length);
     let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
-    const major = new Set(['primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link']);
-    const pathK = new Set(['footway', 'path', 'pedestrian', 'steps', 'track', 'cycleway']);
-    paths = { major: new Path2D(), street: new Path2D(), path: new Path2D() };
+    const edges = [];
     d.segments.forEach((s, i) => {
       const [ni, ki, len, flat] = s;
       const c = new Float64Array(flat.length);
@@ -174,45 +284,75 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
         if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
       }
       const a = nodeOf(flat[0], flat[1]), b = nodeOf(flat[flat.length - 2], flat[flat.length - 1]);
-      segs[i] = { c, len, name: names[ni], kind: kinds[ki], a, b };
+      // Key from rounded endpoints: stable for this map build. The server version will use OSM ids.
+      const k2 = [flat[0], flat[1], flat[flat.length - 2], flat[flat.length - 1]].map(v => v.toFixed(5)).join(',');
+      segs[i] = { c, len, name: d.names[ni], kind: d.kinds[ki], a, b, key: k2 };
+      const mid = Math.floor(flat.length / 4) * 2;
+      demoScore[i] = fakeScore(segs[i], i, flat[mid], flat[mid + 1]);
       edges.push([a, b, len, i]);
-      const k = kinds[ki];
-      addSeg(major.has(k) ? paths.major : pathK.has(k) ? paths.path : paths.street, i);
     });
     nodeX = Float64Array.from(xs); nodeY = Float64Array.from(ys);
     adj = Array.from({ length: xs.length }, () => []);
     for (const [a, b, len, i] of edges) { adj[a].push(b, len, i); adj[b].push(a, len, i); }
-    buildGrid();
+    buildGrids();
+    refreshScores(); updateMine();
     resize(); fit(minx, miny, maxx, maxy); draw();
-    document.getElementById('status').textContent =
-      `${d.segments.length.toLocaleString()} blocks · ${xs.length.toLocaleString()} corners`;
-  }).catch(() => {
-    document.getElementById('status').textContent = 'The street data did not load. Reload the page to try again.';
-  });
+    $('status').textContent = `${d.segments.length.toLocaleString()} blocks loaded.`;
+  }).catch(() => { $('status').textContent = 'The street data did not load. Reload the page to try again.'; });
 
-  // Nearest corner lookup
-  let grid, G = 60;
-  function buildGrid() {
-    grid = new Map();
+  // ---------- lookups ----------
+  let ngrid, sgrid; const G = 60;
+  const cellKey = (x, y) => Math.floor(x / G) + ':' + Math.floor(y / G);
+  function buildGrids() {
+    ngrid = new Map(); sgrid = new Map();
     for (let i = 0; i < nodeX.length; i++) {
       if (!adj[i].length) continue;
-      const k = Math.floor(nodeX[i] / G) + ':' + Math.floor(nodeY[i] / G);
-      (grid.get(k) || grid.set(k, []).get(k)).push(i);
+      const k = cellKey(nodeX[i], nodeY[i]); (ngrid.get(k) || ngrid.set(k, []).get(k)).push(i);
     }
+    segs.forEach((s, i) => {
+      const seen = new Set();
+      for (let j = 0; j < s.c.length; j += 2) {
+        // also sample along long pieces so taps in mid-block hit
+        const x0 = s.c[j], y0 = s.c[j + 1];
+        const x1 = j + 2 < s.c.length ? s.c[j + 2] : x0, y1 = j + 2 < s.c.length ? s.c[j + 3] : y0;
+        const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / G));
+        for (let t = 0; t <= n; t++) {
+          const k = cellKey(x0 + (x1 - x0) * t / n, y0 + (y1 - y0) * t / n);
+          if (seen.has(k)) continue; seen.add(k); (sgrid.get(k) || sgrid.set(k, []).get(k)).push(i);
+        }
+      }
+    });
   }
-  function nearest(x, y) {
-    let best = -1, bd = Infinity;
-    const gx = Math.floor(x / G), gy = Math.floor(y / G);
+  function nearestNode(x, y) {
+    let best = -1, bd = Infinity; const gx = Math.floor(x / G), gy = Math.floor(y / G);
     for (let r = 0; r <= 6 && best < 0; r++)
       for (let i = gx - r; i <= gx + r; i++) for (let j = gy - r; j <= gy + r; j++) {
-        const cell = grid.get(i + ':' + j); if (!cell) continue;
+        const cell = ngrid.get(i + ':' + j); if (!cell) continue;
         for (const n of cell) { const dd = (nodeX[n] - x) ** 2 + (nodeY[n] - y) ** 2; if (dd < bd) { bd = dd; best = n; } }
       }
     return best;
   }
+  function distToSeg(px_, py, s) {
+    let best = Infinity; const c = s.c;
+    for (let j = 0; j + 3 < c.length; j += 2) {
+      const ax = c[j], ay = c[j + 1], bx = c[j + 2], by = c[j + 3];
+      const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((px_ - ax) * dx + (py - ay) * dy) / L)) : 0;
+      best = Math.min(best, Math.hypot(px_ - ax - t * dx, py - ay - t * dy));
+    }
+    return best;
+  }
+  function nearestSeg(x, y, maxMeters) {
+    let best = -1, bd = maxMeters; const gx = Math.floor(x / G), gy = Math.floor(y / G);
+    for (let i = gx - 1; i <= gx + 1; i++) for (let j = gy - 1; j <= gy + 1; j++) {
+      const cell = sgrid.get(i + ':' + j); if (!cell) continue;
+      for (const s of cell) { const dd = distToSeg(x, y, segs[s]); if (dd < bd) { bd = dd; best = s; } }
+    }
+    return best;
+  }
 
-  // Dijkstra with a binary heap
-  function route(src, dst) {
+  // ---------- routing ----------
+  function dijkstra(src, dst, lambda) {
     const n = nodeX.length, dist = new Float64Array(n).fill(Infinity), prevE = new Int32Array(n).fill(-1), prevN = new Int32Array(n).fill(-1);
     const heap = [[0, src]]; dist[src] = 0;
     const push = it => { heap.push(it); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
@@ -223,50 +363,119 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
       if (u === dst) break;
       const a = adj[u];
       for (let k = 0; k < a.length; k += 3) {
-        const v = a[k], nd = d + a[k + 1];
-        if (nd < dist[v]) { dist[v] = nd; prevN[v] = u; prevE[v] = a[k + 2]; push([nd, v]); }
+        const e = a[k + 2], nd = d + a[k + 1] * (1 + lambda * (1 - score[e]));
+        if (nd < dist[a[k]]) { dist[a[k]] = nd; prevN[a[k]] = u; prevE[a[k]] = e; push([nd, a[k]]); }
       }
     }
     if (!isFinite(dist[dst])) return null;
     const out = []; for (let v = dst; v !== src; v = prevN[v]) out.push(prevE[v]);
-    return { meters: dist[dst], segs: out.reverse() };
+    out.reverse();
+    let m = 0, good = 0, wsum = 0;
+    for (const e of out) { m += segs[e].len; wsum += segs[e].len * score[e]; if (score[e] >= 0.58) good += segs[e].len; }
+    return { segs: out, meters: m, nice: m ? good / m : 0, avg: m ? wsum / m : 0.5 };
+  }
+  function plan() {
+    const runs = LAMBDAS.map(l => dijkstra(A, B, l)).filter(Boolean);
+    if (!runs.length) { options = []; showOptions(); return; }
+    const fastest = runs[0];
+    options = [];
+    for (const [label, extra] of BUDGETS) {
+      const cap = fastest.meters * (1 + extra) + 1;
+      let best = fastest;
+      for (const r of runs) if (r.meters <= cap && r.avg > best.avg + 1e-6) best = r;
+      options.push({ ...best, label, extra });
+    }
+    chosen = options.length - 1;
+    showOptions();
+  }
+  const fmtMin = m => { const v = Math.round(m / WALK_MS / 60); return v < 60 ? `${v} min` : `${Math.floor(v / 60)} h ${v % 60}`; };
+  function showOptions() {
+    const box = $('opts'); box.innerHTML = '';
+    const note = $('rNote');
+    if (!options.length) { box.hidden = true; note.textContent = A != null && B != null ? 'No walkable connection between these two points.' : ''; note.hidden = !note.textContent; draw(); return; }
+    const base = options[0].meters;
+    options.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-pressed', String(i === chosen));
+      const add = Math.round((o.meters - base) / WALK_MS / 60);
+      const same = i > 0 && o.segs.length === options[i - 1].segs.length && o.meters === options[i - 1].meters;
+      b.innerHTML = `<span class="lbl">${o.label}</span>
+        <span class="t">${fmtMin(o.meters)}<small>${i === 0 ? 'fastest' : add <= 0 ? 'no extra time' : '+' + add + ' min'}${same ? ' · same route' : ''}</small></span>
+        <span class="q"><span class="bar"><i style="width:${Math.round(o.nice * 100)}%"></i></span><span class="pct">${Math.round(o.nice * 100)}% nice</span></span>`;
+      b.addEventListener('click', () => { chosen = i; showOptions(); });
+      box.appendChild(b);
+    });
+    box.hidden = false;
+    const best = options[options.length - 1];
+    note.textContent = best.nice > options[0].nice + 0.01
+      ? `With your +50% budget, ${Math.round(best.nice * 100)}% of the walk is on nice streets, up from ${Math.round(options[0].nice * 100)}% on the fastest route.`
+      : 'No nicer route fits within +50% here. The fastest route is already the nicest one available.';
+    note.hidden = false;
+    draw();
   }
 
-  const labA = document.getElementById('labA'), labB = document.getElementById('labB');
-  const pinA = document.getElementById('pinA'), pinB = document.getElementById('pinB');
+  // ---------- rating ----------
   function streetAt(node) {
     const a = adj[node]; const seen = [];
     for (let k = 2; k < a.length; k += 3) { const nm = segs[a[k]].name; if (nm && !seen.includes(nm)) seen.push(nm); }
     return seen.slice(0, 2).join(' & ') || 'Unnamed path';
   }
-  function pick(sx, sy) {
-    if (!paths) return;
-    const n = nearest((sx - view.x) / view.s, (sy - view.y) / view.s);
-    if (n < 0) return;
-    if (!A || (A && B)) { A = n; B = null; routeIdx = []; labA.textContent = streetAt(n); labB.textContent = 'then an end'; hideResult(); }
-    else { B = n; labB.textContent = streetAt(n); const r = route(A, B); showResult(r); }
-    pinA.classList.toggle('on', !!A); pinB.classList.toggle('on', !!B);
-    draw();
+  function showRater() {
+    const r = $('rater');
+    if (picked < 0) { r.hidden = true; return; }
+    const s = segs[picked];
+    $('rName').textContent = s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street');
+    const v = mine[s.key];
+    document.querySelectorAll('.rate3 button').forEach(b => b.setAttribute('aria-pressed', String(v !== undefined && Number(b.dataset.v) === v)));
+    const ft = Math.round(s.len * 3.281);
+    $('rInfo').textContent = v !== undefined
+      ? `You rated this block. Routes now use your rating here.`
+      : `${ft} ft block. ${$('demo').checked ? `Demo score: ${demoScore[picked] < 0.42 ? 'meh' : demoScore[picked] < 0.58 ? 'okay' : 'nice'}.` : 'Not rated yet.'}`;
+    r.hidden = false;
   }
-  function hideResult() { document.getElementById('result').hidden = true; document.getElementById('rNote').hidden = true; }
-  function showResult(r) {
-    const note = document.getElementById('rNote');
-    if (!r) { routeIdx = []; note.textContent = 'No walkable connection between these two points.'; note.hidden = false; return; }
-    routeIdx = r.segs;
-    const min = Math.round(r.meters / WALK_MS / 60);
-    document.getElementById('rTime').textContent = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60}`;
-    document.getElementById('rDist').textContent = `${(r.meters / 1609.34).toFixed(r.meters < 1609 ? 2 : 1)} mi`;
-    document.getElementById('rBlocks').textContent = r.segs.length;
-    document.getElementById('result').hidden = false;
-    note.textContent = `At +50% you could spend up to ${Math.round(min * 1.5)} min. Once streets are rated, this is where the nicer options will appear.`;
-    note.hidden = false;
+  function updateMine() {
+    const n = Object.keys(mine).length;
+    $('myCount').textContent = n ? `You've rated ${n} block${n === 1 ? '' : 's'}.` : "You haven't rated any blocks yet.";
+    $('clearMine').hidden = !n;
   }
-  document.getElementById('reset').addEventListener('click', () => {
-    A = B = null; routeIdx = []; labA.textContent = 'Tap a start'; labB.textContent = 'then an end';
-    pinA.classList.remove('on'); pinB.classList.remove('on'); hideResult(); draw();
-  });
+  document.querySelectorAll('.rate3 button').forEach(b => b.addEventListener('click', () => {
+    if (picked < 0) return;
+    const k = segs[picked].key, v = Number(b.dataset.v);
+    if (mine[k] === v) delete mine[k]; else mine[k] = v;
+    saveMine(); score[picked] = currentScore(picked); buildBins(); updateMine(); showRater(); draw();
+  }));
+  $('clearMine').addEventListener('click', () => { mine = {}; saveMine(); refreshScores(); updateMine(); showRater(); if (A != null && B != null) plan(); draw(); });
 
-  // Pan, zoom, tap
+  // ---------- modes and controls ----------
+  function setMode(m) {
+    mode = m;
+    $('modeRoute').setAttribute('aria-pressed', String(m === 'route'));
+    $('modeRate').setAttribute('aria-pressed', String(m === 'rate'));
+    $('routeUI').hidden = m !== 'route'; $('rateUI').hidden = m !== 'rate';
+    if (m === 'route') { picked = -1; if (A != null && B != null) plan(); }
+    showRater(); draw();
+  }
+  $('modeRoute').addEventListener('click', () => setMode('route'));
+  $('modeRate').addEventListener('click', () => setMode('rate'));
+  $('demo').addEventListener('change', () => { refreshScores(); showRater(); if (A != null && B != null) plan(); draw(); });
+  $('reset').addEventListener('click', () => { A = B = null; options = []; $('labA').textContent = 'Tap a start'; $('labB').textContent = 'then an end'; showOptions(); });
+
+  function fold(min) { $('panel').classList.toggle('min', min); $('fold').textContent = min ? 'Show details' : 'Hide details'; $('fold').setAttribute('aria-expanded', String(!min)); }
+  $('fold').addEventListener('click', () => fold(!$('panel').classList.contains('min')));
+  function tap(sx, sy) {
+    if (!bins) return;
+    if (window.innerWidth < 600) fold(true);
+    const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s;
+    if (mode === 'rate') {
+      picked = nearestSeg(x, y, 30 / view.s + 15);
+      showRater(); draw(); return;
+    }
+    const n = nearestNode(x, y); if (n < 0) return;
+    if (A == null || B != null) { A = n; B = null; options = []; $('labA').textContent = streetAt(n); $('labB').textContent = 'then an end'; showOptions(); }
+    else { B = n; $('labB').textContent = streetAt(n); plan(); }
+  }
+
+  // pan, zoom, tap
   const pointers = new Map(); let moved = false, pinch0 = null;
   canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
     if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch0 = { d: Math.hypot(p[0] - q[0], p[1] - q[1]), s: view.s, x: view.x, y: view.y, cx: (p[0] + q[0]) / 2, cy: (p[1] + q[1]) / 2 }; } });
@@ -274,18 +483,15 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     if (!pointers.has(e.pointerId)) return;
     const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pointers.size === 2 && pinch0) {
-      const [p, q] = [...pointers.values()]; const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
-      const k = d / pinch0.d; view.s = pinch0.s * k;
-      view.x = pinch0.cx - (pinch0.cx - pinch0.x) * k; view.y = pinch0.cy - (pinch0.cy - pinch0.y) * k; moved = true;
+      const [p, q] = [...pointers.values()]; const k = Math.hypot(p[0] - q[0], p[1] - q[1]) / pinch0.d;
+      view.s = pinch0.s * k; view.x = pinch0.cx - (pinch0.cx - pinch0.x) * k; view.y = pinch0.cy - (pinch0.cy - pinch0.y) * k; moved = true;
     } else if (pointers.size === 1) {
       const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
-      if (Math.abs(dx) + Math.abs(dy) > 0) { view.x += dx; view.y += dy; }
-      if (Math.hypot(dx, dy) > 2) moved = true;
+      view.x += dx; view.y += dy; if (Math.hypot(dx, dy) > 2) moved = true;
     }
     draw();
   });
-  const end = e => { if (pointers.size === 1 && !moved) pick(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; };
-  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointerup', e => { if (pointers.size === 1 && !moved) tap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; });
   canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinch0 = null; });
   canvas.addEventListener('wheel', e => { e.preventDefault();
     const k = Math.exp(-e.deltaY * 0.0015); view.x = e.clientX - (e.clientX - view.x) * k; view.y = e.clientY - (e.clientY - view.y) * k; view.s *= k; draw(); }, { passive: false });
