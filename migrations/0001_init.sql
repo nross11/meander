@@ -1,4 +1,4 @@
--- Street Mapper schema. Statements are idempotent so they can be re-run safely.
+-- Meander schema. Statements are idempotent so they can be re-run safely.
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,                 -- random id
