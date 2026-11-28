@@ -19,6 +19,7 @@
   --s4: #1f8a5a;          /* great */
   --route: #7b3fd1;       /* chosen walk */
   --fast: #1d221e;        /* fastest walk, dashed */
+  --me: #1a73e8;          /* your location */
   --fg: #1d221e;
   --muted: #5d665f;
   --card: #ffffffee;
@@ -29,10 +30,10 @@
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #141815; --street: #3a5a85; --s0: #e0674a; --s1: #e08b4c; --s2: #e6b84a; --s3: #8cbf5a; --s4: #36c486;
-  --route: #c09bff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark } }
+  --route: #c09bff; --me: #4c8dff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #141815; --street: #3a5a85; --s0: #e0674a; --s1: #e08b4c; --s2: #e6b84a; --s3: #8cbf5a; --s4: #36c486;
-  --route: #c09bff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark }
+  --route: #c09bff; --me: #4c8dff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28; color-scheme: dark }
 html, body { height: 100%; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; margin: 0; }
 #map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
@@ -90,6 +91,11 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 .rate3 button { padding: 12px 6px; font-weight: 600; font-size: 14px; border-width: 2px; }
 .rate3 .r0 { border-color: var(--s0); }
 .rate3 .r1 { border-color: var(--s2); }
+.locate { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  width: 44px; height: 44px; border-radius: 22px; padding: 0; display: grid; place-items: center; background: var(--card); color: var(--me); box-shadow: 0 1px 4px #0003; }
+.locate[aria-pressed="true"] { background: var(--me); color: #fff; }
+.locmsg { position: fixed; z-index: 3; right: 72px; bottom: calc(env(safe-area-inset-bottom, 0px) + 30px); margin: 0; max-width: 240px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--fg); }
 .prog { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
 .prog .ptop { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; }
 .prog .ptop span:last-child { font-variant-numeric: tabular-nums; }
@@ -109,6 +115,8 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 </style>
 </head>
 <body>
+<button id="locate" type="button" class="locate" aria-label="Show my location" title="Show my location"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+<p id="locMsg" class="locmsg" hidden></p>
 <canvas id="map" aria-label="Map of Brooklyn's walkable streets: blue until you rate them, then colored by your rating"></canvas>
 
 <section class="panel" id="panel" aria-live="polite">
@@ -138,18 +146,19 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
         <button type="button" class="r2" data-v="1" aria-pressed="false">Great</button>
       </div>
       <p class="note" id="rInfo"></p>
+      <p class="note" id="rComm"></p>
     </div>
-    <div class="row" style="margin-top:8px">
+    <div class="row more" style="margin-top:8px">
       <button id="clearMine" type="button" hidden>Clear my ratings</button>
     </div>
   </div>
 
-  <div class="prog">
+  <div class="prog more">
     <div class="ptop"><span>Brooklyn</span><span id="myPct">0%</span></div>
     <div class="bar"><i id="myBar"></i></div>
     <span class="note" id="myCount">You haven't rated any of Brooklyn yet.</span>
   </div>
-  <div class="prog" id="nbRow" hidden>
+  <div class="prog more" id="nbRow" hidden>
     <div class="ptop"><span id="nbName">–</span><span id="nbPct">0%</span></div>
     <div class="bar"><i id="nbBar"></i></div>
     <span class="note" id="nbCount"></span>
@@ -158,7 +167,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
   <div id="nbList" class="nblist more" hidden></div>
 
   <div class="row">
-    <label class="toggle"><input type="checkbox" id="demo" checked> Demo community scores <span class="demo-flag">made up</span></label>
+    <label class="toggle more"><input type="checkbox" id="demo" checked> Demo community scores <span class="demo-flag">made up</span></label>
     <button id="reset" type="button">Clear route</button>
   </div>
   <div class="legend more">
@@ -214,6 +223,8 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     return Math.max(0, Math.min(1, v));
   }
 
+  // Made-up number of raters per block for the demo; about a quarter of blocks have none.
+  const communityCount = i => { const h = hash(i + 500000); return h < 0.25 ? 0 : 1 + Math.floor(((h - 0.25) / 0.75) ** 2 * 30); };
   function currentScore(i) {
     const k = segs[i].key;
     if (k in mine) return mine[k];
@@ -277,6 +288,12 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     if (picked >= 0) {
       ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath([picked])); ctx.globalAlpha = 1;
       ctx.strokeStyle = segs[picked].key in mine ? css('--s' + binOf(mine[segs[picked].key])) : css('--fg'); ctx.lineWidth = px(5); ctx.stroke(routePath([picked]));
+    }
+    if (me) {
+      ctx.beginPath(); ctx.arc(me.x, me.y, Math.max(me.acc, px(8)), 0, Math.PI * 2);
+      ctx.fillStyle = css('--me'); ctx.globalAlpha = 0.15; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(me.x, me.y, px(7), 0, Math.PI * 2);
+      ctx.fillStyle = css('--me'); ctx.fill(); ctx.lineWidth = px(2.5); ctx.strokeStyle = '#fff'; ctx.stroke();
     }
     for (const [pt, hollow] of [[A, false], [B, true]]) {
       if (pt == null) continue;
@@ -413,6 +430,8 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     chosen = options.length - 1;
     showOptions();
   }
+  // Star display: scores run 0..1 inside the app; shown as 1..5 stars.
+  const stars = v => (1 + 4 * v).toFixed(1);
   const fmtMin = m => { const v = Math.round(m / WALK_MS / 60); return v < 60 ? `${v} min` : `${Math.floor(v / 60)} h ${v % 60}`; };
   function showOptions() {
     const box = $('opts'); box.innerHTML = '';
@@ -426,14 +445,14 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
       const same = i > 0 && o.segs.length === options[i - 1].segs.length && o.meters === options[i - 1].meters;
       b.innerHTML = `<span class="lbl">${o.label}</span>
         <span class="t">${fmtMin(o.meters)}<small>${i === 0 ? 'fastest' : add <= 0 ? 'no extra time' : '+' + add + ' min'}${same ? ' · same route' : ''}</small></span>
-        <span class="q"><span class="bar"><i style="width:${Math.round(o.nice * 100)}%"></i></span><span class="pct">${Math.round(o.nice * 100)}% nice</span></span>`;
+        <span class="q"><span class="bar"><i style="width:${Math.round(o.nice * 100)}%"></i></span><span class="pct">${stars(o.avg)}★ · ${Math.round(o.nice * 100)}% nice</span></span>`;
       b.addEventListener('click', () => { chosen = i; showOptions(); });
       box.appendChild(b);
     });
     box.hidden = false;
     const best = options[options.length - 1];
     note.textContent = best.nice > options[0].nice + 0.01
-      ? `With your +50% budget, ${Math.round(best.nice * 100)}% of the walk is on nice streets, up from ${Math.round(options[0].nice * 100)}% on the fastest route.`
+      ? `With your +50% budget the walk averages ${stars(best.avg)}★ (${Math.round(best.nice * 100)}% on nice streets), up from ${stars(options[0].avg)}★ (${Math.round(options[0].nice * 100)}%) on the fastest route. Unrated streets count as 3★.`
       : 'No nicer route fits within +50% here. The fastest route is already the nicest one available.';
     note.hidden = false;
     draw();
@@ -456,6 +475,11 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     $('rInfo').textContent = v !== undefined
       ? `You rated this block. Routes now use your rating here.`
       : `${ft} ft block. You haven't rated it.`;
+    // Everyone else's rating for this one block, shown only when you tap it.
+    const n = $('demo').checked ? communityCount(picked) : 0;
+    $('rComm').textContent = n
+      ? `Community: ${stars(demoScore[picked])}★ from ${n} walker${n === 1 ? '' : 's'} (made-up demo data).`
+      : 'Community: no ratings yet.';
     r.hidden = false;
   }
   function updateMine() {
@@ -481,7 +505,7 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 
   // ---------- modes and controls ----------
   function setMode(m) {
-    mode = m;
+    mode = m; $('reset').hidden = m !== 'route';
     $('modeRoute').setAttribute('aria-pressed', String(m === 'route'));
     $('modeRate').setAttribute('aria-pressed', String(m === 'rate'));
     $('routeUI').hidden = m !== 'route'; $('rateUI').hidden = m !== 'rate';
@@ -573,6 +597,34 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
     nbSortDone = !nbSortDone;
     $('nbSort').textContent = nbSortDone ? 'Sort: A–Z' : 'Sort: most done';
     updateNeighborhoods(); $('nbList').scrollTop = 0;
+  });
+
+  // ---------- your location (stays in this browser; never sent anywhere) ----------
+  let me = null, watchId = null;
+  function locMsg(t) { $('locMsg').textContent = t; $('locMsg').hidden = !t; }
+  function centerOnMe() {
+    if (!me) return;
+    const sc = Math.min(W, H) / 1400;   // about 1.4 km across
+    view.s = sc; view.x = W / 2 - sc * me.x; view.y = H / 2 - sc * me.y + (W < 600 ? 80 : 0);
+    draw();
+  }
+  $('locate').addEventListener('click', () => {
+    if (watchId != null) { centerOnMe(); return; }
+    if (!navigator.geolocation) { locMsg("This browser can't share your location."); return; }
+    locMsg('Finding you…');
+    let first = true;
+    watchId = navigator.geolocation.watchPosition(pos => {
+      const { longitude: lon, latitude: lat, accuracy } = pos.coords;
+      const [x, y] = P(lon, lat);
+      me = { x, y, acc: accuracy };
+      $('locate').setAttribute('aria-pressed', 'true');
+      const inBk = lon > -74.06 && lon < -73.83 && lat > 40.56 && lat < 40.74;
+      locMsg(inBk ? '' : "You're outside Brooklyn. The map only covers Brooklyn for now.");
+      if (first) { first = false; centerOnMe(); } else draw();
+    }, err => {
+      navigator.geolocation.clearWatch(watchId); watchId = null;
+      locMsg(err.code === 1 ? 'Location is blocked. Allow it for this site in your browser settings.' : "Couldn't get your location. Try again.");
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   });
 
   function tap(sx, sy) {
