@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=Space+Mono:wght@700&display=swap">
 <script>try { const t = localStorage.getItem('meander:theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 <style>
 /* Layout: one-screen map; a compact control card floats top-left. Streets are colored by score. */
@@ -35,6 +35,7 @@
   --hl: #f5b38a;          /* peach highlights */
   --shadow: 0 6px 24px #2a242022, 0 1px 3px #2a24201a;
   --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-num: "Space Mono", ui-monospace, Menlo, monospace;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
@@ -131,17 +132,17 @@ button.link.quiet { background: transparent; box-shadow: inset 0 0 0 1px var(--l
 button.link.danger { color: var(--s0); }
 .head button.link { padding: 4px 10px; font-size: 12px; }
 .opt { box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: transparent; width: 100%; }
-.opt .t { font-family: var(--font-display); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; }
+.opt .t { font-family: var(--font-num); font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
 .opt .t small { font-family: var(--font-body); font-weight: 500; font-size: 12.5px; color: var(--muted); margin-left: 8px; }
-.opt .sc { font-family: var(--font-display); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+.opt .sc { font-family: var(--font-num); font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
 .opt .sc span { color: var(--s2); margin-left: 2px; }
 .comm { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 14px; align-items: end; }
-.comm .avg { font-family: var(--font-display); font-weight: 600; font-size: 34px; line-height: 1; grid-row: 1 / 3; }
+.comm .avg { font-family: var(--font-num); font-weight: 700; font-size: 34px; line-height: 1; grid-row: 1 / 3; }
 .comm .avg .st { color: var(--s2); font-size: 22px; margin-left: 2px; }
 .comm .hist { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; align-items: end; height: 30px; }
 .comm .hist i { display: block; background: var(--hl); border-radius: 3px 3px 0 0; min-height: 2px; }
 .comm .cnum { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
-.comm.none .avg { font-size: 15px; color: var(--muted); font-weight: 500; }
+.comm.none .avg { font-family: var(--font-display); font-size: 15px; color: var(--muted); font-weight: 500; }
 .yours { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 8px; }
 .yours .lbl { font-size: 12px; color: var(--muted); }
 .rate5 { display: flex; gap: 2px; }
@@ -153,7 +154,7 @@ body.going .panel { display: none; }
 .gotop { position: fixed; z-index: 4; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 16px; right: 16px; display: flex; gap: 8px; align-items: center;
   background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 10px 12px 10px 16px; box-shadow: var(--shadow); max-width: 480px; margin: 0 auto; }
 .gostat { flex: 1; display: flex; flex-direction: column; }
-.gostat b { font-family: var(--font-display); font-size: 18px; }
+.gostat b { font-family: var(--font-num); font-weight: 700; font-size: 18px; }
 .gostat small { font-size: 12px; color: var(--muted); }
 .gostat small.off { color: var(--s0); font-weight: 600; }
 #go3d[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
