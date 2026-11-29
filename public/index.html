@@ -407,7 +407,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     nodeX = Float64Array.from(xs); nodeY = Float64Array.from(ys);
     adj = Array.from({ length: xs.length }, () => []);
     for (const [a, b, len, i] of edges) { adj[a].push(b, len, i); adj[b].push(a, len, i); }
-    buildGrids();
+    buildGrids(); buildComponents();
     refreshScores(); updateMine(); loadNeighborhoods(); startLocating(false);
     resize(); fit(minx, miny, maxx, maxy); draw();
     $('status').textContent = '';
@@ -435,6 +435,31 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
         }
       }
     });
+  }
+  // Which connected piece of the street network each node is on, so loops never aim at a
+  // pier or path that can't be reached from the start.
+  let comp, mainComp = 0;
+  function buildComponents() {
+    comp = new Int32Array(nodeX.length).fill(-1); const size = [];
+    for (let s0 = 0; s0 < nodeX.length; s0++) {
+      if (comp[s0] >= 0 || !adj[s0].length) continue;
+      const id = size.length, stack = [s0]; comp[s0] = id; let n = 0;
+      while (stack.length) { const u = stack.pop(); n++; const a = adj[u];
+        for (let k = 0; k < a.length; k += 3) if (comp[a[k]] < 0) { comp[a[k]] = id; stack.push(a[k]); } }
+      size.push(n);
+    }
+    mainComp = size.indexOf(Math.max(...size));
+  }
+  // Nearest node on a given piece of the network (searching outward up to ~1 km).
+  function nearestNodeIn(x, y, c) {
+    let best = -1, bd = Infinity; const gx = Math.floor(x / G), gy = Math.floor(y / G);
+    for (let r = 0; r <= 16 && best < 0; r++)
+      for (let i = gx - r; i <= gx + r; i++) for (let j = gy - r; j <= gy + r; j++) {
+        if (Math.max(Math.abs(i - gx), Math.abs(j - gy)) !== r) continue;
+        const cell = ngrid.get(i + ':' + j); if (!cell) continue;
+        for (const n of cell) { if (comp[n] !== c) continue; const dd = (nodeX[n] - x) ** 2 + (nodeY[n] - y) ** 2; if (dd < bd) { bd = dd; best = n; } }
+      }
+    return best;
   }
   function nearestNode(x, y) {
     let best = -1, bd = Infinity; const gx = Math.floor(x / G), gy = Math.floor(y / G);
@@ -519,7 +544,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   try { recentLoops = JSON.parse(localStorage.getItem(RECENT) || '[]') || []; } catch {}
   function loopCandidate(src, target, theta, phi, rScale) {
     const r = target * rScale / (1.3 * (2 + 2 * Math.sin(phi / 2)));
-    const pts = [theta, theta + phi].map(t => nearestNode(nodeX[src] + r * Math.sin(t), nodeY[src] - r * Math.cos(t)));
+    const pts = [theta, theta + phi].map(t => nearestNodeIn(nodeX[src] + r * Math.sin(t), nodeY[src] - r * Math.cos(t), comp[src]));
     if (pts.some(n => n < 0 || n === src) || pts[0] === pts[1]) return null;
     const used = new Uint8Array(segs.length), out = [];
     let at = src;
@@ -536,6 +561,9 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   function makeLoop() {
     if (A == null) { options = []; showOptions(); return; }
     const target = loopMin * 60 * WALK_MS;
+    // A start on a small cut-off piece (a pier, a lone path) can't make a loop: start from
+    // the nearest point on the main street network instead.
+    const src = comp[A] === mainComp ? A : nearestNodeIn(nodeX[A], nodeY[A], mainComp);
     const seen = new Set(), recentKeys = new Set();
     for (const l of shownLoops.slice(-6)) for (const e of l) seen.add(e);
     for (const l of recentLoops) for (const k of l) recentKeys.add(k);
@@ -544,8 +572,8 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     for (let i = 0; i < n; i++) {
       // Directions spread evenly around the start (plus some jitter) so the candidates differ.
       const theta = base + (i + Math.random() * 0.8) * 2 * Math.PI / n, phi = (0.8 + Math.random() * 0.8) * (Math.random() < 0.5 ? 1 : -1);
-      let c = loopCandidate(A, target, theta, phi, 1);
-      if (c && Math.abs(c.meters / target - 1) > 0.15) c = loopCandidate(A, target, theta, phi, target / c.meters) || c;
+      let c = loopCandidate(src, target, theta, phi, 1);
+      if (c && Math.abs(c.meters / target - 1) > 0.15) c = loopCandidate(src, target, theta, phi, target / c.meters) || c;
       if (!c) continue;
       let again = 0, old = 0;
       for (const e of c.segs) { if (seen.has(e)) again += segs[e].len; if (recentKeys.has(segs[e].key)) old += segs[e].len; }
@@ -563,6 +591,11 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     let keep = pick3(0.4);
     if (keep.length < 3) { addCands(10); keep = pick3(0.4); }
     for (const lim of [0.55, 0.7]) if (keep.length < 3) keep = pick3(lim);
+    // Recently seen loops only lower a candidate's rank; they never empty the list. If too
+    // few loops were found at all (water or park edges), try more directions; as a last
+    // resort keep showing the loops already on screen rather than nothing.
+    for (let t = 0; t < 3 && keep.length < 2; t++) { addCands(12); keep = pick3(0.7); }
+    if (!keep.length && options.length && options[0].loop) keep = options;
     options = keep; chosen = 0;
     for (const o of keep) {
       shownLoops.push(o.segs);
@@ -586,7 +619,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     const box = $('opts'); box.innerHTML = '';
     const note = $('rNote');
     $('routeBtns').hidden = A == null; $('goBtn').hidden = !options.length;
-    $('again').hidden = mode !== 'loop' || !options.length;
+    $('again').hidden = mode !== 'loop' || A == null;
     if (!options.length) { box.hidden = true;
       note.textContent = mode === 'loop' ? (A != null ? "Couldn't find a loop from here. Try another start or length." : 'Pick a start to meander from.')
         : A != null && B != null ? 'No walkable connection between these points.' : '';
