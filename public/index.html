@@ -57,7 +57,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-body); o
 }
 h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 0; letter-spacing: -0.01em; }
 .sub { color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 0; }
-.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .tabs button { border: 0; border-radius: 0; padding: 8px; font-weight: 500; }
 .tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .steps { display: flex; gap: 8px; font-size: 12.5px; align-items: center; flex-wrap: wrap; }
@@ -66,10 +66,16 @@ h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--route); flex: none; }
 .dot.b { background: transparent; border: 2px solid var(--route); width: 7px; height: 7px; }
 .opts { display: flex; flex-direction: column; gap: 6px; }
+.chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.chips button { border: 1px solid var(--line); border-radius: 999px; padding: 6px 0; white-space: nowrap; background: var(--chip); color: var(--fg); font-size: 13.5px; }
+.chips button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .opt[aria-pressed="true"] { border-color: var(--route); box-shadow: inset 0 0 0 1px var(--route); }
 .bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; width: 64px; }
 .bar i { display: block; height: 100%; background: var(--s4); }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ratehint { font-size: 13px; line-height: 1.45; margin: 0; color: var(--fg); }
+.ratehint b { font-weight: 600; }
+.ratehint span { color: var(--muted); font-size: 12px; }
 .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
 button { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
@@ -113,7 +119,7 @@ button.link:disabled { opacity: .5; cursor: default; }
 button.link.quiet { background: transparent; }
 button.link.danger { color: var(--s0); }
 .head button.link { padding: 4px 10px; font-size: 12px; }
-.opt { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; width: 100%; }
+.opt { box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; width: 100%; }
 .opt .t { font-family: var(--font-display); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; }
 .opt .t small { font-family: var(--font-body); font-weight: 500; font-size: 12.5px; color: var(--muted); margin-left: 8px; }
 .opt .sc { font-family: var(--font-display); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -167,23 +173,33 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
 <section class="panel" id="panel" aria-live="polite">
   <div class="head"><h1>Meander</h1></div>
   <div class="tabs" role="group" aria-label="Mode">
-    <button id="modeRoute" type="button" aria-pressed="true">Plan a walk</button>
-    <button id="modeRate" type="button" aria-pressed="false">Rate streets</button>
+    <button id="modeRate" type="button" aria-pressed="true">Rate streets</button>
+    <button id="modeRoute" type="button" aria-pressed="false">Plan a walk</button>
+    <button id="modeLoop" type="button" aria-pressed="false">Meander</button>
   </div>
 
-  <div id="routeUI" class="stack">
+  <div id="routeUI" class="stack" hidden>
     <div class="where">
       <label class="field"><span class="dot"></span><input id="inA" type="search" placeholder="Start: search or tap the map" autocomplete="off" enterkeyhint="search" aria-label="Start"></label>
-      <label class="field"><span class="dot b"></span><input id="inB" type="search" placeholder="Destination" autocomplete="off" enterkeyhint="search" aria-label="Destination"></label>
+      <label class="field" id="fieldB"><span class="dot b"></span><input id="inB" type="search" placeholder="Destination" autocomplete="off" enterkeyhint="search" aria-label="Destination"></label>
       <div class="sugg" id="sugg" role="listbox" hidden></div>
+    </div>
+    <div id="loopUI" class="stack" hidden>
+      <div class="chips" role="group" aria-label="How long">
+        <button type="button" data-min="15" aria-pressed="false">15 min</button>
+        <button type="button" data-min="30" aria-pressed="true">30 min</button>
+        <button type="button" data-min="45" aria-pressed="false">45 min</button>
+        <button type="button" data-min="60" aria-pressed="false">1 h</button>
+        <button type="button" data-min="90" aria-pressed="false">1.5 h</button>
+      </div>
     </div>
     <div class="opts" id="opts" hidden></div>
     <p class="note" id="rNote" hidden></p>
-    <div class="row" id="routeBtns" hidden><button id="goBtn" type="button" class="primary">Go</button><button id="reset" type="button" class="link">Clear route</button></div>
+    <div class="row" id="routeBtns" hidden><button id="goBtn" type="button" class="primary">Go</button><button id="again" type="button" class="link" hidden>Shuffle</button><button id="reset" type="button" class="link">Clear route</button></div>
   </div>
 
-  <div id="rateUI" class="stack" hidden>
-    <p class="note" id="rateHint">Tap a street to rate it.</p>
+  <div id="rateUI" class="stack">
+    <p class="ratehint" id="rateHint"><b>How nice is it to walk?</b><br><span>Your ratings make all our walks nicer.</span></p>
     <div class="rater" id="rater" hidden>
       <div class="name" id="rName">–</div>
       <div class="comm" id="rComm">
@@ -242,7 +258,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   const P = (lon, lat) => [lon * kx * 111320, -lat * 110540];
 
   let segs, nodeX, nodeY, adj, score, demoScore, bins = null, totalLen = 0;
-  let mode = 'route', A = null, B = null, options = [], chosen = 0, picked = -1;
+  let mode = 'rate', A = null, B = null, options = [], chosen = 0, picked = -1;
   let mine = {};
   try { mine = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { mine = {}; }
   const saveMine = () => { try { localStorage.setItem(STORE, JSON.stringify(mine)); } catch {} };
@@ -328,7 +344,9 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       ctx.strokeStyle = css('--route'); ctx.lineWidth = px(7); ctx.stroke(routePath(options[chosen].segs));
     } else if (options.length) {
       const fast = options[0];
-      ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = css('--fast'); ctx.lineWidth = px(2.2); ctx.stroke(routePath(fast.segs));
+      if (!fast.loop) { ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = css('--fast'); ctx.lineWidth = px(2.2); ctx.stroke(routePath(fast.segs)); }
+      else options.forEach((o, i) => { if (i === chosen) return;   // the other loops, dashed, so you can compare
+        ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = css('--fast'); ctx.lineWidth = px(2.2); ctx.stroke(routePath(o.segs)); });
       ctx.setLineDash([]);
       const c = options[chosen];
       if (chosen !== 0 || options.length === 1) { ctx.strokeStyle = css('--route'); ctx.lineWidth = px(5); ctx.stroke(routePath(c.segs)); }
@@ -339,7 +357,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       ctx.strokeStyle = segs[picked].key in mine ? css('--s' + binOf(mine[segs[picked].key])) : css('--fg'); ctx.lineWidth = px(5); ctx.stroke(routePath([picked]));
     }
     for (const [pt, hollow] of [[A, false], [B, true]]) {
-      if (pt == null) continue;
+      if (pt == null || (hollow && mode === 'loop')) continue;
       ctx.beginPath(); ctx.arc(nodeX[pt], nodeY[pt], px(7), 0, Math.PI * 2);
       ctx.fillStyle = hollow ? css('--bg') : css('--route'); ctx.fill();
       ctx.lineWidth = px(3); ctx.strokeStyle = css('--route'); ctx.stroke();
@@ -392,7 +410,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     nodeX = Float64Array.from(xs); nodeY = Float64Array.from(ys);
     adj = Array.from({ length: xs.length }, () => []);
     for (const [a, b, len, i] of edges) { adj[a].push(b, len, i); adj[b].push(a, len, i); }
-    buildGrids();
+    buildGrids(); buildComponents();
     refreshScores(); updateMine(); loadNeighborhoods(); startLocating(false);
     resize(); fit(minx, miny, maxx, maxy); draw();
     $('status').textContent = '';
@@ -420,6 +438,31 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
         }
       }
     });
+  }
+  // Which connected piece of the street network each node is on, so loops never aim at a
+  // pier or path that can't be reached from the start.
+  let comp, mainComp = 0;
+  function buildComponents() {
+    comp = new Int32Array(nodeX.length).fill(-1); const size = [];
+    for (let s0 = 0; s0 < nodeX.length; s0++) {
+      if (comp[s0] >= 0 || !adj[s0].length) continue;
+      const id = size.length, stack = [s0]; comp[s0] = id; let n = 0;
+      while (stack.length) { const u = stack.pop(); n++; const a = adj[u];
+        for (let k = 0; k < a.length; k += 3) if (comp[a[k]] < 0) { comp[a[k]] = id; stack.push(a[k]); } }
+      size.push(n);
+    }
+    mainComp = size.indexOf(Math.max(...size));
+  }
+  // Nearest node on a given piece of the network (searching outward up to ~1 km).
+  function nearestNodeIn(x, y, c) {
+    let best = -1, bd = Infinity; const gx = Math.floor(x / G), gy = Math.floor(y / G);
+    for (let r = 0; r <= 16 && best < 0; r++)
+      for (let i = gx - r; i <= gx + r; i++) for (let j = gy - r; j <= gy + r; j++) {
+        if (Math.max(Math.abs(i - gx), Math.abs(j - gy)) !== r) continue;
+        const cell = ngrid.get(i + ':' + j); if (!cell) continue;
+        for (const n of cell) { if (comp[n] !== c) continue; const dd = (nodeX[n] - x) ** 2 + (nodeY[n] - y) ** 2; if (dd < bd) { bd = dd; best = n; } }
+      }
+    return best;
   }
   function nearestNode(x, y) {
     let best = -1, bd = Infinity; const gx = Math.floor(x / G), gy = Math.floor(y / G);
@@ -450,7 +493,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   }
 
   // ---------- routing ----------
-  function dijkstra(src, dst, lambda) {
+  function dijkstra(src, dst, lambda, used) {
     const n = nodeX.length, dist = new Float64Array(n).fill(Infinity), prevE = new Int32Array(n).fill(-1), prevN = new Int32Array(n).fill(-1);
     const heap = [[0, src]]; dist[src] = 0;
     const push = it => { heap.push(it); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
@@ -461,7 +504,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       if (u === dst) break;
       const a = adj[u];
       for (let k = 0; k < a.length; k += 3) {
-        const e = a[k + 2], nd = d + a[k + 1] * (1 + lambda * (1 - score[e]));
+        const e = a[k + 2], nd = d + a[k + 1] * (1 + lambda * (1 - score[e])) * (used && used[e] ? 1 + 4 * used[e] : 1);
         if (nd < dist[a[k]]) { dist[a[k]] = nd; prevN[a[k]] = u; prevE[a[k]] = e; push([nd, a[k]]); }
       }
     }
@@ -492,26 +535,110 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     chosen = options.length - 1;
     showOptions();
   }
+  // ---------- Meander: a loop from your start that fills a time budget ----------
+  // Pick two random points that make a rough triangle with the start, route through them
+  // favoring nice streets (and avoiding streets already used, so it's a loop and not an
+  // out-and-back), then keep the candidate that is nicest and closest to the time asked for.
+  // Random directions make every press different; loops you saw recently count against a
+  // candidate so walks from home keep changing day to day.
+  let loopMin = 30, shownLoops = [];
+  const RECENT = 'meander:recent-loops';
+  let recentLoops = [];
+  try { recentLoops = JSON.parse(localStorage.getItem(RECENT) || '[]') || []; } catch {}
+  function loopCandidate(src, target, theta, phi, rScale) {
+    const r = target * rScale / (1.3 * (2 + 2 * Math.sin(phi / 2)));
+    const pts = [theta, theta + phi].map(t => nearestNodeIn(nodeX[src] + r * Math.sin(t), nodeY[src] - r * Math.cos(t), comp[src]));
+    if (pts.some(n => n < 0 || n === src) || pts[0] === pts[1]) return null;
+    const used = new Uint8Array(segs.length), out = [];
+    let at = src;
+    for (const to of [pts[0], pts[1], src]) {
+      const leg = dijkstra(at, to, 3, used); if (!leg) return null;
+      for (const e of leg.segs) { out.push(e); used[e]++; }
+      at = to;
+    }
+    let m = 0, wsum = 0, twice = 0;
+    for (const e of out) { m += segs[e].len; wsum += segs[e].len * score[e]; }
+    for (let e = 0; e < used.length; e++) if (used[e] > 1) twice += segs[e].len * (used[e] - 1);
+    return { segs: out, meters: m, avg: m ? wsum / m : 0.5, twice: m ? twice / m : 1, end: src, loop: true };
+  }
+  function makeLoop() {
+    if (A == null) { options = []; showOptions(); return; }
+    const target = loopMin * 60 * WALK_MS;
+    // A start on a small cut-off piece (a pier, a lone path) can't make a loop: start from
+    // the nearest point on the main street network instead.
+    const src = comp[A] === mainComp ? A : nearestNodeIn(nodeX[A], nodeY[A], mainComp);
+    const seen = new Set(), recentKeys = new Set();
+    for (const l of shownLoops.slice(-6)) for (const e of l) seen.add(e);
+    for (const l of recentLoops) for (const k of l) recentKeys.add(k);
+    const cands = [];
+    const addCands = n => { const base = Math.random() * 2 * Math.PI;
+    for (let i = 0; i < n; i++) {
+      // Directions spread evenly around the start (plus some jitter) so the candidates differ.
+      const theta = base + (i + Math.random() * 0.8) * 2 * Math.PI / n, phi = (0.8 + Math.random() * 0.8) * (Math.random() < 0.5 ? 1 : -1);
+      let c = loopCandidate(src, target, theta, phi, 1);
+      if (c && Math.abs(c.meters / target - 1) > 0.15) c = loopCandidate(src, target, theta, phi, target / c.meters) || c;
+      if (!c) continue;
+      let again = 0, old = 0;
+      for (const e of c.segs) { if (seen.has(e)) again += segs[e].len; if (recentKeys.has(segs[e].key)) old += segs[e].len; }
+      const off = Math.abs(c.meters / target - 1);
+      const fit = c.avg - 0.6 * c.twice - 2 * Math.max(0, off - 0.1) - 0.25 * again / c.meters - 0.1 * old / c.meters;
+      c.fit = fit; cands.push(c);
+    } };
+    // Keep 3 loops that really differ: first allow at most 40% shared length between any two,
+    // and if that leaves fewer than 3, make more candidates and then loosen the limit.
+    const share = (a, b) => { const set = new Set(b.segs); let sh = 0; for (const e of new Set(a.segs)) if (set.has(e)) sh += segs[e].len; return sh / Math.min(a.meters, b.meters); };
+    const pick3 = lim => { const keep = [];
+      for (const c of [...cands].sort((a, b) => b.fit - a.fit)) { if (keep.length === 3) break; if (keep.every(k => share(k, c) <= lim)) keep.push(c); }
+      return keep; };
+    addCands(12);
+    let keep = pick3(0.4);
+    if (keep.length < 3) { addCands(10); keep = pick3(0.4); }
+    for (const lim of [0.55, 0.7]) if (keep.length < 3) keep = pick3(lim);
+    // Recently seen loops only lower a candidate's rank; they never empty the list. If too
+    // few loops were found at all (water or park edges), try more directions; as a last
+    // resort keep showing the loops already on screen rather than nothing.
+    for (let t = 0; t < 3 && keep.length < 2; t++) { addCands(12); keep = pick3(0.7); }
+    if (!keep.length && options.length && options[0].loop) keep = options;
+    options = keep; chosen = 0;
+    for (const o of keep) {
+      shownLoops.push(o.segs);
+      recentLoops.push([...new Set(o.segs.map(e => segs[e].key))]);
+    }
+    recentLoops = recentLoops.slice(-9);
+    try { localStorage.setItem(RECENT, JSON.stringify(recentLoops)); } catch {}
+    showOptions(); fitRoute();
+  }
+  document.querySelectorAll('.chips button').forEach(b => b.addEventListener('click', () => {
+    loopMin = Number(b.dataset.min);
+    document.querySelectorAll('.chips button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    makeLoop();
+  }));
+  $('again').addEventListener('click', makeLoop);
+
   // Star display: scores run 0..1 inside the app; shown as 1..5 stars.
   const stars = v => (1 + 4 * v).toFixed(1);
-  const fmtMin = m => { const v = Math.round(m / WALK_MS / 60); return v < 60 ? `${v} min` : `${Math.floor(v / 60)} h ${v % 60}`; };
+  const fmtMin = m => { const v = Math.round(m / WALK_MS / 60); return v < 60 ? `${v} min` : (v % 60 ? `${Math.floor(v / 60)} h ${v % 60} min` : `${v / 60} h`); };
   function showOptions() {
     const box = $('opts'); box.innerHTML = '';
     const note = $('rNote');
     $('routeBtns').hidden = A == null; $('goBtn').hidden = !options.length;
-    if (!options.length) { box.hidden = true; note.textContent = A != null && B != null ? 'No walkable connection between these points.' : ''; note.hidden = !note.textContent; draw(); return; }
+    $('again').hidden = mode !== 'loop' || A == null;
+    if (!options.length) { box.hidden = true;
+      note.textContent = mode === 'loop' ? (A != null ? "Couldn't find a loop from here. Try another start or length." : 'Pick a start to meander from.')
+        : A != null && B != null ? 'No walkable connection between these points.' : '';
+      note.hidden = !note.textContent; draw(); return; }
     const base = options[0].meters;
     options.forEach((o, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-pressed', String(i === chosen));
       const add = Math.max(1, Math.round((o.meters - base) / WALK_MS / 60));
-      b.innerHTML = `<span class="t">${fmtMin(o.meters)}<small>${i === 0 ? 'fastest' : '+' + add + ' min'}</small></span>
+      b.innerHTML = `<span class="t">${fmtMin(o.meters)}<small>${o.loop ? 'loop' : i === 0 ? 'fastest' : '+' + add + ' min'}</small></span>
         <span class="sc">${stars(o.avg)}<span>★</span></span>`;
       b.addEventListener('click', () => { chosen = i; showOptions(); });
       box.appendChild(b);
     });
     box.hidden = false;
-    note.textContent = options.length === 1 ? 'No nicer route within +50% time.' : '';
+    note.textContent = options.length === 1 && !options[0].loop ? 'No nicer route within +50% time.' : '';
     note.hidden = !note.textContent;
     draw();
   }
@@ -524,7 +651,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   }
   function showRater() {
     const r = $('rater');
-    $('rateHint').hidden = picked >= 0;
+
     if (picked < 0) { r.hidden = true; return; }
     const s = segs[picked];
     $('rName').textContent = s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street');
@@ -574,20 +701,30 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   function setMode(m) {
     mode = m;
     $('modeRoute').setAttribute('aria-pressed', String(m === 'route'));
+    $('modeLoop').setAttribute('aria-pressed', String(m === 'loop'));
     $('modeRate').setAttribute('aria-pressed', String(m === 'rate'));
-    $('routeUI').hidden = m !== 'route'; $('rateUI').hidden = m !== 'rate';
-    if (m === 'route') { picked = -1; if (A != null && B != null) plan(); }
+    $('routeUI').hidden = m === 'rate'; $('rateUI').hidden = m !== 'rate';
+    $('fieldB').hidden = m === 'loop'; $('loopUI').hidden = m !== 'loop';
+    $('inA').placeholder = m === 'loop' ? 'Start and finish: search or tap the map' : 'Start: search or tap the map';
+    if (m === 'route') { picked = -1; if (A != null && B != null) plan(); else { options = []; showOptions(); } }
+    if (m === 'loop') {
+      picked = -1; closeSugg();
+      if (A == null && me && me.inBk) { A = nearestNode(me.x, me.y); $('inA').value = 'My location'; }
+      makeLoop();
+    }
     showRater(); draw();
   }
   $('modeRoute').addEventListener('click', () => setMode('route'));
+  $('modeLoop').addEventListener('click', () => setMode('loop'));
   $('modeRate').addEventListener('click', () => setMode('rate'));
-  $('demo').addEventListener('change', () => { refreshScores(); showRater(); if (A != null && B != null) plan(); draw(); });
-  $('reset').addEventListener('click', () => { A = B = null; options = []; $('inA').value = ''; $('inB').value = ''; closeSugg(); showOptions(); });
+  $('demo').addEventListener('change', () => { refreshScores(); showRater(); if (mode === 'route' && A != null && B != null) plan(); draw(); });
+  $('reset').addEventListener('click', () => { A = B = null; options = []; shownLoops = []; $('inA').value = ''; $('inB').value = ''; closeSugg(); showOptions(); });
 
   // ---------- start and destination: search or tap ----------
   function setEnd(which, node, label) {
     if (which === 'A') A = node; else B = node;
     $(which === 'A' ? 'inA' : 'inB').value = label;
+    if (mode === 'loop') { shownLoops = []; makeLoop(); return; }
     // Picking only a destination starts from your location when you're in Brooklyn.
     if (which === 'B' && A == null && me && me.inBk) { A = nearestNode(me.x, me.y); $('inA').value = 'My location'; }
     if (A != null && B != null) plan(); else { options = []; showOptions(); }
@@ -825,7 +962,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   // North stays up (or the optional tilted 3D view turns with you). Shows only your route,
   // follows your dot, and keeps the street you're on ready to rate with one tap.
   let going = false, follow = true, go3d = false, heading = 0, headingKnown = false, lastPt = null;
-  let curSeg = -1, cand = -1, candFrom = null, wakeLock = null;
+  let curSeg = -1, cand = -1, candFrom = null, wakeLock = null, goK = 0;
   // A street you tapped while walking. It stays in the bottom bar until you rate it
   // (then it goes back to the street you're on) or tap "Back".
   let tapped = -1, tappedTimer = null;
@@ -842,7 +979,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   document.addEventListener('visibilitychange', () => { if (going && document.visibilityState === 'visible') keepAwake(); });
   function startGo() {
     if (!options.length) return;
-    going = true; follow = true; curSeg = -1; cand = -1; picked = -1; clearTapped();
+    going = true; follow = true; curSeg = -1; cand = -1; picked = -1; goK = 0; clearTapped();
     document.body.classList.add('going');
     $('goSlot').appendChild($('rater'));
     $('goTop').hidden = false; $('goBar').hidden = false; $('goMsg').hidden = true;
@@ -867,17 +1004,24 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   function goUpdate() {
     const route = options[chosen].segs;
     if (!me) { $('goLeft').textContent = fmtMin(options[chosen].meters); $('goSub').textContent = 'Waiting for your location…'; $('goSub').className = ''; showRater(); draw(); return; }
-    let k = 0, dk = Infinity;
-    route.forEach((e, i) => { const d = distToSeg(me.x, me.y, segs[e]); if (d < dk) { dk = d; k = i; } });
+    // Where you are along the route. Only look from just behind your last position onward,
+    // and take the earliest close match, so a loop's finish (which is next to its start)
+    // doesn't count as being nearly done when you set off.
+    const from = Math.max(0, goK - 3), ds = [];
+    let dk = Infinity;
+    for (let i = from; i < route.length; i++) { ds[i] = distToSeg(me.x, me.y, segs[route[i]]); dk = Math.min(dk, ds[i]); }
+    let k = from; while (k < route.length - 1 && ds[k] > dk + 8) k++;
+    goK = k;
     let rest = segs[route[k]].len / 2;
     for (let i = k + 1; i < route.length; i++) rest += segs[route[i]].len;
-    const toEnd = Math.hypot(me.x - nodeX[B], me.y - nodeY[B]);
-    if (toEnd < 30) {
+    const endN = options[chosen].loop ? options[chosen].end : B;
+    const toEnd = Math.hypot(me.x - nodeX[endN], me.y - nodeY[endN]);
+    if (toEnd < 30 && (!options[chosen].loop || k >= route.length * 0.7)) {
       $('goLeft').textContent = "You've arrived"; $('goSub').textContent = 'Rate the last block, then tap End.'; $('goSub').className = '';
     } else {
       $('goLeft').textContent = `${fmtMin(rest)} left`;
       const off = dk > 40;
-      $('goSub').textContent = off ? 'Off route' : `${stars(options[chosen].avg)}★ route`; $('goSub').className = off ? 'off' : '';
+      $('goSub').textContent = off ? 'Off route' : `${stars(options[chosen].avg)}★ ${options[chosen].loop ? 'loop' : 'route'}`; $('goSub').className = off ? 'off' : '';
     }
     // The block you're on: prefer your route; switch only after ~15 m on a new block,
     // so GPS wobble at corners doesn't flip it back and forth.
@@ -931,6 +1075,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     }
     const n = nearestNode(x, y); if (n < 0) return;
     closeSugg();
+    if (mode === 'loop') { setEnd('A', n, streetAt(n)); return; }
     if (A == null) setEnd('A', n, streetAt(n));
     else if (B == null) setEnd('B', n, streetAt(n));
     else { B = null; $('inB').value = ''; setEnd('A', n, streetAt(n)); }
