@@ -170,12 +170,12 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
 <section class="panel" id="panel" aria-live="polite">
   <div class="head"><h1>Meander</h1></div>
   <div class="tabs" role="group" aria-label="Mode">
-    <button id="modeRoute" type="button" aria-pressed="true">Plan a walk</button>
+    <button id="modeRate" type="button" aria-pressed="true">Rate streets</button>
+    <button id="modeRoute" type="button" aria-pressed="false">Plan a walk</button>
     <button id="modeLoop" type="button" aria-pressed="false">Meander</button>
-    <button id="modeRate" type="button" aria-pressed="false">Rate streets</button>
   </div>
 
-  <div id="routeUI" class="stack">
+  <div id="routeUI" class="stack" hidden>
     <div class="where">
       <label class="field"><span class="dot"></span><input id="inA" type="search" placeholder="Start: search or tap the map" autocomplete="off" enterkeyhint="search" aria-label="Start"></label>
       <label class="field" id="fieldB"><span class="dot b"></span><input id="inB" type="search" placeholder="Destination" autocomplete="off" enterkeyhint="search" aria-label="Destination"></label>
@@ -195,7 +195,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     <div class="row" id="routeBtns" hidden><button id="goBtn" type="button" class="primary">Go</button><button id="again" type="button" class="link" hidden>Shuffle</button><button id="reset" type="button" class="link">Clear route</button></div>
   </div>
 
-  <div id="rateUI" class="stack" hidden>
+  <div id="rateUI" class="stack">
     <p class="note" id="rateHint">Tap a street to rate it.</p>
     <div class="rater" id="rater" hidden>
       <div class="name" id="rName">–</div>
@@ -255,7 +255,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   const P = (lon, lat) => [lon * kx * 111320, -lat * 110540];
 
   let segs, nodeX, nodeY, adj, score, demoScore, bins = null, totalLen = 0;
-  let mode = 'route', A = null, B = null, options = [], chosen = 0, picked = -1;
+  let mode = 'rate', A = null, B = null, options = [], chosen = 0, picked = -1;
   let mine = {};
   try { mine = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { mine = {}; }
   const saveMine = () => { try { localStorage.setItem(STORE, JSON.stringify(mine)); } catch {} };
