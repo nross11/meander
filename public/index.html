@@ -73,6 +73,9 @@ h1 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin
 .bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; width: 64px; }
 .bar i { display: block; height: 100%; background: var(--s4); }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ratehint { font-size: 13px; line-height: 1.45; margin: 0; color: var(--fg); }
+.ratehint b { font-weight: 600; }
+.ratehint span { color: var(--muted); font-size: 12px; }
 .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0; }
 button { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
@@ -196,7 +199,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   </div>
 
   <div id="rateUI" class="stack">
-    <p class="note" id="rateHint">Tap a street to rate it.</p>
+    <p class="ratehint" id="rateHint"><b>How nice is it to walk?</b> Trees, quiet, sidewalks.<br><span>Your ratings make all our walks nicer.</span></p>
     <div class="rater" id="rater" hidden>
       <div class="name" id="rName">–</div>
       <div class="comm" id="rComm">
@@ -648,7 +651,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   }
   function showRater() {
     const r = $('rater');
-    $('rateHint').hidden = picked >= 0;
+
     if (picked < 0) { r.hidden = true; return; }
     const s = segs[picked];
     $('rName').textContent = s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street');
