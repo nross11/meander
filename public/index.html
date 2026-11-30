@@ -175,7 +175,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
 <canvas id="map" aria-label="Map of Brooklyn's walkable streets: blue until you rate them, then colored by your rating"></canvas>
 
 <section class="panel" id="panel" aria-live="polite">
-  <div class="head"><h1>Meander</h1><button id="themeBtn" type="button" class="link quiet themebtn" aria-label="Switch to Dusk (night) colors" title="Day / night colors"></button></div>
+  <div class="head"><h1>Meander</h1><button id="themeBtn" type="button" class="link quiet themebtn" aria-label="Switch to night colors" title="Day / night colors"></button></div>
   <div class="tabs" role="group" aria-label="Mode">
     <button id="modeRate" type="button" aria-pressed="true">Rate streets</button>
     <button id="modeRoute" type="button" aria-pressed="false">Plan a walk</button>
@@ -1128,7 +1128,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   canvas.addEventListener('wheel', e => { e.preventDefault();
     const k = Math.exp(-e.deltaY * 0.0015); view.x = e.clientX - (e.clientX - view.x) * k; view.y = e.clientY - (e.clientY - view.y) * k; view.s *= k; draw(); }, { passive: false });
   window.addEventListener('resize', resize);
-  // Oat (day) and Dusk (night): follows the phone's setting; the button overrides it.
+  // Day and night colors: follow the phone's setting; the button overrides it.
   // Picking the same theme the phone already uses clears the override.
   const sysDark = matchMedia('(prefers-color-scheme: dark)');
   const isDusk = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : sysDark.matches; };
@@ -1136,7 +1136,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>';
   function showThemeBtn() {
     const d = isDusk(); $('themeBtn').innerHTML = d ? SUN : MOON;
-    $('themeBtn').setAttribute('aria-label', d ? 'Switch to Oat (day) colors' : 'Switch to Dusk (night) colors');
+    $('themeBtn').setAttribute('aria-label', d ? 'Switch to day colors' : 'Switch to night colors');
   }
   $('themeBtn').addEventListener('click', () => {
     const want = !isDusk();
