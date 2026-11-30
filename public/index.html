@@ -15,38 +15,39 @@
 :root {
   padding-top: env(safe-area-inset-top, 0px);
   /* Oat (day). Dusk (night) below shares type, shapes and layout; only colors change. */
-  --bg: #f4ede2;          /* map background */
-  --street: #9fb4cf;      /* not rated by you yet: blue, to fill in */
+  /* Original Meander colors: light (day) and dark (night) share type, shapes and layout. */
+  --bg: #eef0ec;          /* map background */
+  --street: #8fb0d8;      /* not rated by you yet: blue, to fill in */
   --s0: #c4553a;          /* meh */
   --s1: #d27f3c;
   --s2: #d9a72e;          /* nice */
   --s3: #7fa94a;
   --s4: #1f8a5a;          /* great */
-  --route: #7a4e7e;       /* chosen walk on the map */
-  --fast: #2a2420;        /* other options, dashed */
+  --route: #7b3fd1;       /* chosen walk */
+  --fast: #1d221e;        /* other options, dashed */
   --me: #1a73e8;          /* your location */
-  --fg: #2a2420;          /* charcoal ink */
-  --muted: #7a6d63;
-  --card: #fbf7f0f2;
-  --line: #e4d9c8;
-  --chip: #efe6d8;
-  --accent: #7a4e7e;      /* plum buttons and selected controls */
-  --on-accent: #fbf7f0;
-  --hl: #f5b38a;          /* peach highlights */
-  --b1: #7a4e7e; --b2: #d27f3c; --b3: #4f78a8; --on-b: #fbf7f0;   /* numbered option bullets */
-  --shadow: 0 6px 24px #2a242022, 0 1px 3px #2a24201a;
+  --fg: #1d221e;
+  --muted: #5d665f;
+  --card: #ffffffee;
+  --line: #d6dbd4;
+  --chip: #f3f5f2;
+  --accent: #1d221e;      /* selected tabs and chips: ink */
+  --on-accent: #eef0ec;
+  --hl: #7b3fd1;          /* selected option, focus rings */
+  --b1: #1d221e; --b2: #1d221e; --b3: #1d221e; --on-b: #eef0ec;   /* numbered option bullets */
+  --shadow: 0 6px 24px #1d221e1f, 0 1px 3px #1d221e1a;
   --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
   --font-num: "Space Mono", ui-monospace, Menlo, monospace;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #2b2340; --street: #4f6390; --s0: #e8705a; --s1: #e8935a; --s2: #ecc15a; --s3: #9ccc66; --s4: #46cf90;
-  --route: #c7a1f0; --me: #5c9bff; --fast: #e9e1f5; --fg: #e9e1f5; --muted: #a89cbf; --card: #352c4ef2; --line: #4a3f66; --chip: #40365c;
-  --accent: #f5b38a; --on-accent: #2b2340; --hl: #b07fb5; --b1: #c7a1f0; --b2: #f5b38a; --b3: #7fb6e8; --on-b: #2b2340; --shadow: 0 6px 24px #0006, 0 1px 3px #0004; color-scheme: dark } }
+  --bg: #141815; --street: #3a5a85; --s0: #e0674a; --s1: #e08b4c; --s2: #e6b84a; --s3: #8cbf5a; --s4: #36c486;
+  --route: #c09bff; --me: #4c8dff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28;
+  --accent: #e8ece7; --on-accent: #141815; --hl: #c09bff; --b1: #e8ece7; --b2: #e8ece7; --b3: #e8ece7; --on-b: #141815; --shadow: 0 6px 24px #0006, 0 1px 3px #0004; color-scheme: dark } }
 :root[data-theme="dark"] {
-  --bg: #2b2340; --street: #4f6390; --s0: #e8705a; --s1: #e8935a; --s2: #ecc15a; --s3: #9ccc66; --s4: #46cf90;
-  --route: #c7a1f0; --me: #5c9bff; --fast: #e9e1f5; --fg: #e9e1f5; --muted: #a89cbf; --card: #352c4ef2; --line: #4a3f66; --chip: #40365c;
-  --accent: #f5b38a; --on-accent: #2b2340; --hl: #b07fb5; --b1: #c7a1f0; --b2: #f5b38a; --b3: #7fb6e8; --on-b: #2b2340; --shadow: 0 6px 24px #0006, 0 1px 3px #0004; color-scheme: dark }
+  --bg: #141815; --street: #3a5a85; --s0: #e0674a; --s1: #e08b4c; --s2: #e6b84a; --s3: #8cbf5a; --s4: #36c486;
+  --route: #c09bff; --me: #4c8dff; --fast: #e8ece7; --fg: #e8ece7; --muted: #a2aba3; --card: #1e2420ee; --line: #343c36; --chip: #262d28;
+  --accent: #e8ece7; --on-accent: #141815; --hl: #c09bff; --b1: #e8ece7; --b2: #e8ece7; --b3: #e8ece7; --on-b: #141815; --shadow: 0 6px 24px #0006, 0 1px 3px #0004; color-scheme: dark }
 html, body { height: 100%; }
 [hidden] { display: none !important; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; margin: 0; }
@@ -142,7 +143,7 @@ button.link.danger { color: var(--s0); }
 .comm .avg { font-family: var(--font-num); font-weight: 700; font-size: 34px; line-height: 1; grid-row: 1 / 3; }
 .comm .avg .st { color: var(--s2); font-size: 22px; margin-left: 2px; }
 .comm .hist { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; align-items: end; height: 30px; }
-.comm .hist i { display: block; background: var(--hl); border-radius: 3px 3px 0 0; min-height: 2px; }
+.comm .hist i { display: block; background: var(--muted); opacity: 0.45; border-radius: 3px 3px 0 0; min-height: 2px; }
 .comm .cnum { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 .comm.none .avg { font-family: var(--font-display); font-size: 15px; color: var(--muted); font-weight: 500; }
 .yours { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 8px; }
@@ -150,7 +151,7 @@ button.link.danger { color: var(--s0); }
 .rate5 { display: flex; gap: 2px; }
 .rate5 button { border: 0; padding: 0 2px; font-size: 28px; line-height: 1; color: var(--line); background: none; }
 .rate5 button.on { color: var(--sel); }
-button.primary { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 999px; padding: 9px 26px; font-weight: 600; font-size: 14px; }
+button.primary { background: var(--route); color: #fff; border: 0; border-radius: 999px; padding: 9px 26px; font-weight: 600; font-size: 14px; }
 button.primary:active { transform: translateY(1px); }
 body.going .panel { display: none; }
 .gotop { position: fixed; z-index: 4; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 16px; right: 16px; display: flex; gap: 8px; align-items: center;
