@@ -33,6 +33,7 @@
   --accent: #7a4e7e;      /* plum buttons and selected controls */
   --on-accent: #fbf7f0;
   --hl: #f5b38a;          /* peach highlights */
+  --b1: #7a4e7e; --b2: #d27f3c; --b3: #4f78a8; --on-b: #fbf7f0;   /* numbered option bullets */
   --shadow: 0 6px 24px #2a242022, 0 1px 3px #2a24201a;
   --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
   --font-num: "Space Mono", ui-monospace, Menlo, monospace;
@@ -41,11 +42,11 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #2b2340; --street: #4f6390; --s0: #e8705a; --s1: #e8935a; --s2: #ecc15a; --s3: #9ccc66; --s4: #46cf90;
   --route: #c7a1f0; --me: #5c9bff; --fast: #e9e1f5; --fg: #e9e1f5; --muted: #a89cbf; --card: #352c4ef2; --line: #4a3f66; --chip: #40365c;
-  --accent: #f5b38a; --on-accent: #2b2340; --hl: #b07fb5; --shadow: 0 6px 24px #0006, 0 1px 3px #0004; color-scheme: dark } }
+  --accent: #f5b38a; --on-accent: #2b2340; --hl: #b07fb5; --b1: #c7a1f0; --b2: #f5b38a; --b3: #7fb6e8; --on-b: #2b2340; --shadow: 0 6px 24px #0006, 0 1px 3px #0004; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #2b2340; --street: #4f6390; --s0: #e8705a; --s1: #e8935a; --s2: #ecc15a; --s3: #9ccc66; --s4: #46cf90;
   --route: #c7a1f0; --me: #5c9bff; --fast: #e9e1f5; --fg: #e9e1f5; --muted: #a89cbf; --card: #352c4ef2; --line: #4a3f66; --chip: #40365c;
-  --accent: #f5b38a; --on-accent: #2b2340; --hl: #b07fb5; --shadow: 0 6px 24px #0006, 0 1px 3px #0004; color-scheme: dark }
+  --accent: #f5b38a; --on-accent: #2b2340; --hl: #b07fb5; --b1: #c7a1f0; --b2: #f5b38a; --b3: #7fb6e8; --on-b: #2b2340; --shadow: 0 6px 24px #0006, 0 1px 3px #0004; color-scheme: dark }
 html, body { height: 100%; }
 [hidden] { display: none !important; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; margin: 0; }
@@ -132,8 +133,9 @@ button.link.quiet { background: transparent; box-shadow: inset 0 0 0 1px var(--l
 button.link.danger { color: var(--s0); }
 .head button.link { padding: 4px 10px; font-size: 12px; }
 .opt { box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: transparent; width: 100%; }
-.opt .t { font-family: var(--font-num); font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
-.opt .t small { font-family: var(--font-body); font-weight: 500; font-size: 12.5px; color: var(--muted); margin-left: 8px; }
+.opt .t { font-family: var(--font-num); font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 9px; }
+.opt .t small { font-family: var(--font-body); font-weight: 500; font-size: 12.5px; color: var(--muted); }
+.opt .bul { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; font-family: var(--font-body); font-weight: 600; font-size: 11.5px; color: var(--on-b); }
 .opt .sc { font-family: var(--font-num); font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
 .opt .sc span { color: var(--s2); margin-left: 2px; }
 .comm { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 14px; align-items: end; }
@@ -334,6 +336,28 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     for (let j = 2; j < c.length; j += 2) p.lineTo(c[j], c[j + 1]);
   }
   function routePath(list) { const p = new Path2D(); for (const i of list) addSeg(p, i); return p; }
+  // Turn points along a route (where the walk changes street and direction), cached on the option.
+  function turnsOf(o) {
+    if (o.turns) return o.turns;
+    const t = [], L = o.segs;
+    for (let i = 0; i + 1 < L.length; i++) {
+      const e = segs[L[i]], f = segs[L[i + 1]];
+      const n = e.a === f.a || e.a === f.b ? e.a : e.b, p = n === e.a ? e.b : e.a, q = n === f.a ? f.b : f.a;
+      const ux = nodeX[n] - nodeX[p], uy = nodeY[n] - nodeY[p], vx = nodeX[q] - nodeX[n], vy = nodeY[q] - nodeY[n];
+      const cos = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1);
+      const last = t[t.length - 1];   // skip dots crowded within ~30 m of the previous one
+      if ((cos < 0.5 || (cos < 0.85 && e.name !== f.name)) && (last == null || Math.hypot(nodeX[n] - nodeX[last], nodeY[n] - nodeY[last]) > 30)) t.push(n);
+    }
+    return (o.turns = t);
+  }
+  // The chosen walk: a line with a background-colored casing and small stop dots at each turn.
+  function drawRoute(o, wd, px) {
+    const p = routePath(o.segs);
+    ctx.strokeStyle = css('--bg'); ctx.lineWidth = px(wd + 4); ctx.stroke(p);
+    ctx.strokeStyle = css('--route'); ctx.lineWidth = px(wd); ctx.stroke(p);
+    ctx.fillStyle = css('--bg'); ctx.strokeStyle = css('--route'); ctx.lineWidth = px(2.5);
+    for (const n of turnsOf(o)) { ctx.beginPath(); ctx.arc(nodeX[n], nodeY[n], px(wd * 0.8), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  }
   function draw() {
     if (!bins) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -353,7 +377,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       if (nbSel >= 0) { ctx.setLineDash([px(5), px(4)]); ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(2); ctx.stroke(nbPaths[nbSel]); ctx.setLineDash([]); }
     }
     if (going) {
-      ctx.strokeStyle = css('--route'); ctx.lineWidth = px(7); ctx.stroke(routePath(options[chosen].segs));
+      drawRoute(options[chosen], 7, px);
     } else if (options.length) {
       const fast = options[0];
       if (!fast.loop) { ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = css('--fast'); ctx.lineWidth = px(2.2); ctx.stroke(routePath(fast.segs)); }
@@ -361,8 +385,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
         ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = css('--fast'); ctx.lineWidth = px(2.2); ctx.stroke(routePath(o.segs)); });
       ctx.setLineDash([]);
       const c = options[chosen];
-      if (chosen !== 0 || options.length === 1) { ctx.strokeStyle = css('--route'); ctx.lineWidth = px(5); ctx.stroke(routePath(c.segs)); }
-      else { ctx.strokeStyle = css('--route'); ctx.lineWidth = px(5); ctx.stroke(routePath(c.segs)); }
+      drawRoute(c, 5, px);
     }
     if (picked >= 0) {
       ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath([picked])); ctx.globalAlpha = 1;
@@ -644,7 +667,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'opt'; b.setAttribute('aria-pressed', String(i === chosen));
       const add = Math.max(1, Math.round((o.meters - base) / WALK_MS / 60));
-      b.innerHTML = `<span class="t">${fmtMin(o.meters)}<small>${o.loop ? 'loop' : i === 0 ? 'fastest' : '+' + add + ' min'}</small></span>
+      b.innerHTML = `<span class="t"><span class="bul" style="background:var(--b${i + 1})">${i + 1}</span>${fmtMin(o.meters)}<small>${o.loop ? 'loop' : i === 0 ? 'fastest' : '+' + add + ' min'}</small></span>
         <span class="sc">${stars(o.avg)}<span>★</span></span>`;
       b.addEventListener('click', () => { chosen = i; showOptions(); });
       box.appendChild(b);
