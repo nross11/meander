@@ -86,6 +86,9 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 .toggle input { width: 16px; height: 16px; accent-color: var(--s4); }
 .rater { display: flex; flex-direction: column; gap: 10px; }
 .rater .name { font-family: var(--font-display); font-weight: 600; font-size: 16px; }
+.rhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rclose { width: 30px; height: 30px; padding: 0 !important; display: grid; place-items: center; font-size: 13px; line-height: 1; flex: none; }
+body.going .rclose { display: none; }
 .locate { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
   width: 48px; height: 48px; border-radius: 24px; border: 1px solid var(--line); padding: 0; display: grid; place-items: center; background: var(--card); color: var(--me); box-shadow: 0 1px 4px #0003; }
 .locate[aria-pressed="true"] { background: var(--me); color: #fff; }
@@ -208,7 +211,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   <div id="rateUI" class="stack">
     <p class="ratehint" id="rateHint"><b>How nice is it to walk?</b><br><span>Your ratings make all our walks nicer.</span></p>
     <div class="rater" id="rater" hidden>
-      <div class="name" id="rName">–</div>
+      <div class="rhead"><div class="name" id="rName">–</div><button id="rClose" type="button" class="link quiet rclose" aria-label="Close" title="Close">✕</button></div>
       <div class="comm" id="rComm">
         <div class="avg"><span id="cAvg">–</span><span class="st">★</span></div>
         <div class="hist" id="cHist" aria-hidden="true"></div>
@@ -755,6 +758,10 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   // Keyboard: Enter or Space on a star still sets whole stars.
   document.querySelectorAll('.rate5 button').forEach(b => b.addEventListener('click', e => { if (e.detail === 0) rate(Number(b.dataset.v)); }));
   $('unrate').addEventListener('click', () => rate(undefined));
+  // Close the rating card: the ✕, or Escape on a computer (tapping the same street again also closes it).
+  function closeRater() { if (going || picked < 0) return; picked = -1; showRater(); draw(); }
+  $('rClose').addEventListener('click', closeRater);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.target.closest('input')) closeRater(); });
 
   // ---------- modes and controls ----------
   function setMode(m) {
