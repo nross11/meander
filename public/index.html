@@ -256,7 +256,8 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   const WALK_MS = 1.35;               // about 3 mph
   const LAMBDAS = [0, 0.3, 0.7, 1.2, 2, 3.5, 6, 10];
   const MAX_EXTRA = 0.5;               // nicer routes may take up to +50% time
-  const STORE = "meander:my-ratings:v1";
+  const STORE = "meander:my-ratings:v2";      // keyed by whole blocks
+  const OLD_STORE = "meander:my-ratings:v1";  // keyed by the older, smaller pieces; kept as a backup
 
   const canvas = document.getElementById('map');
   const ctx = canvas.getContext('2d');
@@ -270,7 +271,12 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   let segs, nodeX, nodeY, adj, score, demoScore, bins = null, totalLen = 0;
   let mode = 'rate', A = null, B = null, options = [], chosen = 0, picked = -1;
   let mine = {};
-  try { mine = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { mine = {}; }
+  let oldMine = null;   // ratings from before whole blocks, converted once the map loads
+  try {
+    const cur = localStorage.getItem(STORE);
+    mine = JSON.parse(cur || '{}') || {};
+    if (cur === null) { const old = JSON.parse(localStorage.getItem(OLD_STORE) || 'null'); if (old && Object.keys(old).length) oldMine = old; }
+  } catch { mine = {}; }
   const saveMine = () => { try { localStorage.setItem(STORE, JSON.stringify(mine)); } catch {} };
 
   // ---------- made-up community scores ----------
@@ -451,10 +457,32 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     adj = Array.from({ length: xs.length }, () => []);
     for (const [a, b, len, i] of edges) { adj[a].push(b, len, i); adj[b].push(a, len, i); }
     buildGrids(); buildComponents();
+    if (oldMine) convertOldRatings(d);
     refreshScores(); updateMine(); loadNeighborhoods(); startLocating(false);
     resize(); fit(minx, miny, maxx, maxy); draw();
     $('status').textContent = '';
   }).catch(() => { $('status').textContent = 'The street data did not load. Reload the page to try again.'; });
+
+  // One-time conversion of ratings saved on the older, smaller street pieces: each old piece lies
+  // inside one whole block (both its ends are points on that block). A block takes the rating of
+  // its longest rated piece. The old ratings stay saved under their old key as a backup.
+  function convertOldRatings(d) {
+    const at = new Map();   // "lon,lat" -> [[block, point index], ...]
+    d.segments.forEach((s, i) => { const f = s[3];
+      for (let j = 0; j < f.length; j += 2) { const k = f[j].toFixed(5) + ',' + f[j + 1].toFixed(5); (at.get(k) || at.set(k, []).get(k)).push([i, j / 2]); } });
+    const best = new Map();   // block -> [piece length, rating]
+    for (const [key, v] of Object.entries(oldMine)) {
+      const p = key.split(','); if (p.length !== 4) continue;
+      const A = at.get(p[0] + ',' + p[1]) || [], B = at.get(p[2] + ',' + p[3]) || [];
+      for (const [i, ja] of A) { const hit = B.find(([j]) => j === i); if (!hit) continue;
+        const c = segs[i].c, lo = Math.min(ja, hit[1]), hi = Math.max(ja, hit[1]); let len = 0;
+        for (let q = lo; q < hi; q++) len += Math.hypot(c[2 * q + 2] - c[2 * q], c[2 * q + 3] - c[2 * q + 1]);
+        if (!best.has(i) || len > best.get(i)[0]) best.set(i, [len, v]);
+        break; }
+    }
+    for (const [i, [, v]] of best) mine[segs[i].key] = v;
+    oldMine = null; saveMine();
+  }
 
   // ---------- lookups ----------
   let ngrid, sgrid; const G = 60;
