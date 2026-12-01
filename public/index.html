@@ -1069,7 +1069,8 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     }
     const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s;
     if (mode === 'rate') {
-      picked = nearestSeg(x, y, 30 / view.s + 15);
+      const t = nearestSeg(x, y, 30 / view.s + 15);
+      picked = t >= 0 && t === picked ? -1 : t;   // tapping the open street again closes its card
       if (picked >= 0 && nbOf && nbOf[picked] >= 0 && nbOf[picked] !== nbSel) selectNeighborhood(nbOf[picked], false);
       showRater(); draw(); return;
     }
