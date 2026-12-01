@@ -287,6 +287,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   const P = (lon, lat) => [lon * kx * 111320, -lat * 110540];
 
   let segs, nodeX, nodeY, adj, score, demoScore, bins = null, totalLen = 0;
+  let blockOf, blocks;   // rating block of each piece, and the pieces of each block
   let mode = 'rate', A = null, B = null, options = [], chosen = 0, picked = -1;
   let mine = {};
   let oldMine = null;   // ratings from before whole blocks, converted once the map loads
@@ -417,8 +418,8 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       drawRoute(c, 5, px);
     }
     if (picked >= 0) {
-      ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath([picked])); ctx.globalAlpha = 1;
-      ctx.strokeStyle = segs[picked].key in mine ? colorOf(mine[segs[picked].key]) : css('--fg'); ctx.lineWidth = px(5); ctx.stroke(routePath([picked]));
+      ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath(blocks[blockOf[picked]])); ctx.globalAlpha = 1;
+      ctx.strokeStyle = segs[picked].key in mine ? colorOf(mine[segs[picked].key]) : css('--fg'); ctx.lineWidth = px(5); ctx.stroke(routePath(blocks[blockOf[picked]]));
     }
     for (const [pt, hollow] of [[A, false], [B, true]]) {
       if (pt == null || (hollow && mode === 'loop')) continue;
@@ -474,12 +475,49 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     nodeX = Float64Array.from(xs); nodeY = Float64Array.from(ys);
     adj = Array.from({ length: xs.length }, () => []);
     for (const [a, b, len, i] of edges) { adj[a].push(b, len, i); adj[b].push(a, len, i); }
-    buildGrids(); buildComponents();
+    buildGrids(); buildComponents(); buildBlocks();
     if (oldMine) convertOldRatings(d);
+    evenOutBlocks();
     refreshScores(); updateMine(); loadNeighborhoods(); startLocating(false);
     resize(); fit(minx, miny, maxx, maxy); draw();
     $('status').textContent = '';
   }).catch(() => { $('status').textContent = 'The street data did not load. Reload the page to try again.'; });
+
+  // Rating blocks: route pieces stay split wherever anything meets the street (routes need those
+  // joins), but for rating, pieces of the same named street are one block wherever no other named
+  // street meets them. So driveways, service lanes and footpaths no longer cut a block in two.
+  function buildBlocks() {
+    const up = Int32Array.from(segs, (_, i) => i);
+    const find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    const named = Array.from({ length: nodeX.length }, () => []);
+    segs.forEach((s, i) => { if (s.name) { named[s.a].push(i); if (s.b !== s.a) named[s.b].push(i); } });
+    for (const n of named) {
+      if (n.length !== 2) continue;
+      const [i, j] = n;
+      if (segs[i].name === segs[j].name && segs[i].kind === segs[j].kind) up[find(i)] = find(j);
+    }
+    blockOf = new Int32Array(segs.length); blocks = []; const id = new Map();
+    for (let i = 0; i < segs.length; i++) { const r = find(i);
+      if (!id.has(r)) { id.set(r, blocks.length); blocks.push([]); }
+      blockOf[i] = id.get(r); blocks[blockOf[i]].push(i); }
+    // The made-up demo numbers follow the block's longest piece, so a block shows one score.
+    for (const b of blocks) { if (b.length < 2) continue;
+      const top = b.reduce((m, i) => segs[i].len > segs[m].len ? i : m, b[0]);
+      for (const i of b) demoScore[i] = demoScore[top]; }
+  }
+  const blockMain = i => blocks[blockOf[i]].reduce((m, j) => segs[j].len > segs[m].len ? j : m, i);
+  // Ratings are saved per piece. A block whose pieces were rated differently (before blocks
+  // existed) takes the rating of its longest rated piece, for all its pieces.
+  function evenOutBlocks() {
+    let changed = false;
+    for (const b of blocks) {
+      let best = -1; for (const i of b) if (segs[i].key in mine && (best < 0 || segs[i].len > segs[best].len)) best = i;
+      if (best < 0) continue;
+      const v = mine[segs[best].key];
+      for (const i of b) if (mine[segs[i].key] !== v) { mine[segs[i].key] = v; changed = true; }
+    }
+    if (changed) saveMine();
+  }
 
   // One-time conversion of ratings saved on the older, smaller street pieces: each old piece lies
   // inside one whole block (both its ends are points on that block). A block takes the rating of
@@ -742,7 +780,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     const s = segs[picked];
     $('rName').textContent = s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street');
     // Everyone else's rating for this one block, shown only when you tap it.
-    const n = $('demo').checked ? communityCount(picked) : 0;
+    const n = $('demo').checked ? communityCount(blockMain(picked)) : 0;
     const comm = $('rComm'); comm.classList.toggle('none', !n);
     if (n) {
       const avg = 1 + 4 * demoScore[picked];
@@ -770,9 +808,12 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   }
   function rate(v) {
     if (picked < 0) return;
-    const k = segs[picked].key;
-    if (v === undefined) delete mine[k]; else mine[k] = v;
-    saveMine(); score[picked] = currentScore(picked); buildBins(); updateMine(); showRater(); draw();
+    for (const i of blocks[blockOf[picked]]) {   // one rating covers the whole block
+      const k = segs[i].key;
+      if (v === undefined) delete mine[k]; else mine[k] = v;
+      score[i] = currentScore(i);
+    }
+    saveMine(); buildBins(); updateMine(); showRater(); draw();
     // Rated a street you tapped while walking: show it for a moment, then go back to yours.
     if (going && tapped >= 0 && v !== undefined) { clearTimeout(tappedTimer); tappedTimer = setTimeout(() => { clearTapped(); goUpdate(); }, 1200); }
   }
@@ -1183,7 +1224,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s;
     if (mode === 'rate') {
       const t = nearestSeg(x, y, 30 / view.s + 15);
-      picked = t >= 0 && t === picked ? -1 : t;   // tapping the open street again closes its card
+      picked = t >= 0 && picked >= 0 && blockOf[t] === blockOf[picked] ? -1 : t;   // tapping the open street again closes its card
       if (picked >= 0 && nbOf && nbOf[picked] >= 0 && nbOf[picked] !== nbSel) selectNeighborhood(nbOf[picked], false);
       showRater(); draw(); return;
     }
