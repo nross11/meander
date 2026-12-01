@@ -76,6 +76,47 @@ def bikeable(tags):
     return True
 
 
+def merge_blocks(map_segs):
+    """Join pieces of the same street into whole blocks.
+
+    OSM splits a street wherever any way touches it, including the crossings and sidewalks
+    the map leaves out, so a block can arrive as a long piece with short slivers at each corner.
+    Among the map's own pieces, a node used by exactly two pieces of the same street (same name
+    and highway type) is only a joint, not an intersection, so the two pieces are merged there.
+    """
+    ends = defaultdict(list)
+    for i, s in enumerate(map_segs):
+        ends[s["source"]].append(i)
+        ends[s["target"]].append(i)
+    alive = [True] * len(map_segs)
+    segs = [dict(s, coords=list(s["coords"])) for s in map_segs]
+    for node, users in ends.items():
+        users = [u for u in users if alive[u]]
+        if len(users) != 2 or users[0] == users[1]:
+            continue
+        i, j = users
+        a, b = segs[i], segs[j]
+        if a["name"] != b["name"] or a["highway"] != b["highway"] or a["sub"] != b["sub"]:
+            continue
+        if {a["source"], a["target"]} == {b["source"], b["target"]}:
+            continue  # two pieces closing a loop; keep them apart
+        # Orient a to end at the node and b to start at it, then join.
+        if a["source"] == node:
+            a["coords"].reverse(); a["source"], a["target"] = a["target"], a["source"]
+        if b["target"] == node:
+            b["coords"].reverse(); b["source"], b["target"] = b["target"], b["source"]
+        a["coords"] = a["coords"] + b["coords"][1:]
+        a["target"] = b["target"]
+        a["length_m"] += b["length_m"]
+        a["oneway_bike"] = a["oneway_bike"] and b["oneway_bike"]
+        a["bike_ok"] = a["bike_ok"] and b["bike_ok"]
+        alive[j] = False
+        # b's far end now belongs to a.
+        far = ends[b["target"]]
+        ends[b["target"]] = [i if u == j else u for u in far]
+    return [s for s, ok in zip(segs, alive) if ok]
+
+
 def main(src, out_dir):
     boundary = find_brooklyn(src)
     inside = prep(boundary)
@@ -138,6 +179,7 @@ def main(src, out_dir):
     # The map shows streets and paths, not the separately drawn sidewalks and crossings,
     # which run alongside streets and would double every block.
     map_segs = [s for s in segs if s["sub"] not in ("sidewalk", "crossing", "traffic_island")]
+    map_segs = merge_blocks(map_segs)
     names = sorted({s["name"] for s in map_segs})
     name_idx = {n: i for i, n in enumerate(names)}
     kinds = sorted({s["highway"] for s in map_segs})
