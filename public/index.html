@@ -142,6 +142,9 @@ button.link.danger { color: var(--s0); }
 .rate5 { display: flex; gap: 2px; }
 .rate5 button { border: 0; padding: 0 2px; font-size: 28px; line-height: 1; color: var(--line); background: none; }
 .rate5 { touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.rate5 .star { position: relative; display: inline-flex; }
+/* invisible iOS switch over each star: a real tap on it gives a haptic tick on iPhone */
+.rate5 .tick { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .rate5 button.on { color: var(--sel); }
 .rate5 button.half { color: transparent; background: linear-gradient(90deg, var(--sel) 50%, var(--line) 50%); -webkit-background-clip: text; background-clip: text; }
 button.primary { background: var(--route); color: var(--on-route); border: 0; border-radius: 999px; padding: 8px 22px; font-weight: 600; font-size: 14px; }
@@ -220,11 +223,26 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       <div class="yours">
         <span class="lbl">Your rating</span>
         <div class="rate5" role="group" aria-label="Your rating, half a star to 5 stars">
-          <button type="button" data-v="0" aria-label="1 star" aria-pressed="false">★</button>
-          <button type="button" data-v="0.25" aria-label="2 stars" aria-pressed="false">★</button>
-          <button type="button" data-v="0.5" aria-label="3 stars" aria-pressed="false">★</button>
-          <button type="button" data-v="0.75" aria-label="4 stars" aria-pressed="false">★</button>
-          <button type="button" data-v="1" aria-label="5 stars" aria-pressed="false">★</button>
+          <span class="star">
+            <button type="button" data-v="0" aria-label="1 star" aria-pressed="false">★</button>
+            <input type="checkbox" switch class="tick" tabindex="-1" aria-hidden="true">
+          </span>
+          <span class="star">
+            <button type="button" data-v="0.25" aria-label="2 stars" aria-pressed="false">★</button>
+            <input type="checkbox" switch class="tick" tabindex="-1" aria-hidden="true">
+          </span>
+          <span class="star">
+            <button type="button" data-v="0.5" aria-label="3 stars" aria-pressed="false">★</button>
+            <input type="checkbox" switch class="tick" tabindex="-1" aria-hidden="true">
+          </span>
+          <span class="star">
+            <button type="button" data-v="0.75" aria-label="4 stars" aria-pressed="false">★</button>
+            <input type="checkbox" switch class="tick" tabindex="-1" aria-hidden="true">
+          </span>
+          <span class="star">
+            <button type="button" data-v="1" aria-label="5 stars" aria-pressed="false">★</button>
+            <input type="checkbox" switch class="tick" tabindex="-1" aria-hidden="true">
+          </span>
         </div>
         <button id="unrate" type="button" class="link quiet danger" hidden>Remove</button>
       </div>
@@ -779,8 +797,9 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     }
     return 10;
   }
-  row.addEventListener('pointerdown', e => { if (picked < 0) return; e.preventDefault(); row.setPointerCapture(e.pointerId); dragL = levelAt(e.clientX); showStars(dragL); });
-  row.addEventListener('pointermove', e => { if (!dragL) return; const l = levelAt(e.clientX); if (l !== dragL) { dragL = l; showStars(l); } });
+  const buzz = () => { try { navigator.vibrate && navigator.vibrate(10); } catch (_) {} };   // Android; iPhone ticks via the .tick switches
+  row.addEventListener('pointerdown', e => { if (picked < 0) return; dragL = levelAt(e.clientX); showStars(dragL); buzz(); });
+  row.addEventListener('pointermove', e => { if (!dragL) return; const l = levelAt(e.clientX); if (l !== dragL) { if (!row.hasPointerCapture(e.pointerId)) row.setPointerCapture(e.pointerId); dragL = l; showStars(l); buzz(); } });
   row.addEventListener('pointerup', () => { if (!dragL) return; const l = dragL; dragL = 0; rate((l / 2 - 1) / 4); });
   row.addEventListener('pointercancel', () => { dragL = 0; showRater(); });
   // Keyboard: Enter or Space on a star still sets whole stars.
