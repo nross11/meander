@@ -1283,14 +1283,15 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   // pan, zoom, tap
   const pointers = new Map(); let moved = false, pinch0 = null;
   // Drag version of stretches: hold on the open street for half a second, then slide along it.
-  let holdT = 0, stretching = false;
+  let holdT = 0, stretching = false, holdAt = null;   // holdAt: where a possible hold started
   const worldAt = (sx, sy) => [(sx - view.x) / view.s, (sy - view.y) / view.s];
   function maybeHold(e) {
-    clearTimeout(holdT);
+    clearTimeout(holdT); holdAt = null;
     if (going || mode !== 'rate' || stretchMode !== 'drag' || picked < 0 || pointers.size !== 1) return;
     const [x, y] = worldAt(e.clientX, e.clientY), t = nearestSeg(x, y, 30 / view.s + 15);
     if (t < 0 || !selBlocks().includes(blockOf[t])) return;
-    holdT = setTimeout(() => { if (moved || pointers.size !== 1) return; stretching = true; buzz(); }, 500);
+    holdAt = [e.clientX, e.clientY];
+    holdT = setTimeout(() => { if (!holdAt || pointers.size !== 1) return; holdAt = null; stretching = true; buzz(); }, 500);
   }
   canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); moved = false; maybeHold(e);
     if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch0 = { d: Math.hypot(p[0] - q[0], p[1] - q[1]), s: view.s, x: view.x, y: view.y, cx: (p[0] + q[0]) / 2, cy: (p[1] + q[1]) / 2 }; } });
@@ -1301,6 +1302,11 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       const path = t >= 0 ? stretchTo(blockOf[t]) : null;
       if (path && path.length !== selBlocks().length) { stretch = path; buzz(); showRater(); draw(); }
       return;
+    }
+    // While a hold may still be starting, a hand's small wobble doesn't pan the map or cancel it.
+    if (holdAt && pointers.size === 1) {
+      if (Math.hypot(e.clientX - holdAt[0], e.clientY - holdAt[1]) < 10) return;
+      clearTimeout(holdT); pointers.set(e.pointerId, holdAt); holdAt = null;   // a real drag: pan from where it started
     }
     if (going) follow = false;
     const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -1313,10 +1319,10 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     }
     draw();
   });
-  canvas.addEventListener('pointerup', e => { clearTimeout(holdT);
+  canvas.addEventListener('pointerup', e => { clearTimeout(holdT); holdAt = null;
     if (stretching) { stretching = false; pointers.delete(e.pointerId); return; }
     if (pointers.size === 1 && !moved) tap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; });
-  canvas.addEventListener('pointercancel', e => { clearTimeout(holdT); stretching = false; pointers.delete(e.pointerId); pinch0 = null; });
+  canvas.addEventListener('pointercancel', e => { clearTimeout(holdT); holdAt = null; stretching = false; pointers.delete(e.pointerId); pinch0 = null; });
   canvas.addEventListener('wheel', e => { e.preventDefault();
     const k = Math.exp(-e.deltaY * 0.0015); view.x = e.clientX - (e.clientX - view.x) * k; view.y = e.clientY - (e.clientY - view.y) * k; view.s *= k; draw(); }, { passive: false });
   window.addEventListener('resize', resize);
