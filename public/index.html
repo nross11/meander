@@ -533,7 +533,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     return null;
   }
   let stretchMode = 'drag';
-  const isPreview = /^review-|^localhost$|^127\./.test(location.hostname);
+  const isPreview = location.hostname !== 'meander.nross11.workers.dev';   // every preview address, not the live site
   try { if (localStorage.getItem('meander:stretch-mode') === 'tap') stretchMode = 'tap'; } catch (_) {}
   const blockMain = i => blocks[blockOf[i]].reduce((m, j) => segs[j].len > segs[m].len ? j : m, i);
   // Ratings are saved per piece. A block whose pieces were rated differently (before blocks
