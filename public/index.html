@@ -1035,7 +1035,9 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     $('progBody').hidden = h; $('progToggle').textContent = h ? 'Show' : 'Hide'; $('progToggle').setAttribute('aria-expanded', String(!h));
     try { localStorage.setItem('meander:progress-hidden', h ? '1' : ''); } catch {}
   }
-  try { if (localStorage.getItem('meander:progress-hidden')) setProgHidden(true); } catch {}
+  // Starts collapsed; stays open only for someone who chose Show (saved as an empty value).
+  let progShown = false; try { progShown = localStorage.getItem('meander:progress-hidden') === ''; } catch {}
+  if (!progShown) setProgHidden(true);
   $('progToggle').addEventListener('click', () => setProgHidden(!$('progBody').hidden));
   // ---------- neighborhoods: your completion per area ----------
   // Boundaries are NYC Planning's 2010 Neighborhood Tabulation Areas; some join several neighborhoods.
