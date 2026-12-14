@@ -88,9 +88,6 @@ button:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
 .rater { display: flex; flex-direction: column; gap: 10px; }
 .rater .name { font-family: var(--font-display); font-weight: 600; font-size: 16px; }
 .rhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.stretchpick { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
-.stretchpick button[aria-pressed="true"] { background: var(--chip); color: var(--fg); border-color: var(--muted); }
-body.going .stretchpick { display: none; }
 .rclose { width: 30px; height: 30px; padding: 0 !important; display: grid; place-items: center; font-size: 13px; line-height: 1; flex: none; }
 body.going .rclose { display: none; }
 .locate { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
@@ -249,10 +246,6 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
           </span>
         </div>
         <button id="unrate" type="button" class="link quiet danger" hidden>Remove</button>
-      </div>
-      <div class="stretchpick" id="stretchPick" hidden>Stretch:
-        <button type="button" class="link quiet" data-m="drag" aria-pressed="true">Drag</button>
-        <button type="button" class="link quiet" data-m="tap" aria-pressed="false">Tap</button>
       </div>
     </div>
     <div class="sechead"><span>Your progress</span><button id="progToggle" type="button" class="link quiet" aria-expanded="true" aria-controls="progBody">Hide</button></div>
@@ -533,9 +526,6 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     }
     return null;
   }
-  let stretchMode = 'drag';
-  const isPreview = location.hostname !== 'meander.nross11.workers.dev';   // every preview address, not the live site
-  try { if (localStorage.getItem('meander:stretch-mode') === 'tap') stretchMode = 'tap'; } catch (_) {}
   const blockMain = i => blocks[blockOf[i]].reduce((m, j) => segs[j].len > segs[m].len ? j : m, i);
   // Ratings are saved per piece. A block whose pieces were rated differently (before blocks
   // existed) takes the rating of its longest rated piece, for all its pieces.
@@ -813,8 +803,6 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     if (picked < 0) { stretch = null; r.hidden = true; return; }
     const s = segs[picked], nb = selBlocks().length;
     $('rName').textContent = (s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street')) + (nb > 1 ? ` · ${nb} blocks` : '');
-    $('stretchPick').hidden = !isPreview || going;
-    document.querySelectorAll('#stretchPick button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === stretchMode)));
     // Everyone else's rating for this one block, shown only when you tap it.
     const n = $('demo').checked ? communityCount(blockMain(picked)) : 0;
     const comm = $('rComm'); comm.classList.toggle('none', !n);
@@ -885,9 +873,6 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   document.querySelectorAll('.rate5 button').forEach(b => b.addEventListener('click', e => { if (e.detail === 0) rate(Number(b.dataset.v)); }));
   $('unrate').addEventListener('click', () => rate(undefined));
   // Close the rating card: the ✕, or Escape on a computer (tapping the same street again also closes it).
-  document.querySelectorAll('#stretchPick button').forEach(b => b.addEventListener('click', () => {
-    stretchMode = b.dataset.m; try { localStorage.setItem('meander:stretch-mode', stretchMode); } catch (_) {}
-    showRater(); }));
   function closeRater() { if (going || picked < 0) return; picked = -1; stretch = null; showRater(); draw(); }
   $('rClose').addEventListener('click', closeRater);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.target.closest('input')) closeRater(); });
@@ -1268,8 +1253,8 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     if (mode === 'rate') {
       const t = nearestSeg(x, y, 30 / view.s + 15);
       if (t >= 0 && picked >= 0 && selBlocks().includes(blockOf[t])) { picked = -1; stretch = null; showRater(); draw(); return; }   // tapping the open street again closes its card
-      // Tap version of stretches: another block of the same street selects everything in between.
-      const path = stretchMode === 'tap' && t >= 0 && picked >= 0 ? stretchTo(blockOf[t]) : null;
+      // Stretches: another block of the same street selects everything in between.
+      const path = t >= 0 && picked >= 0 ? stretchTo(blockOf[t]) : null;
       if (path) { stretch = path; showRater(); draw(); return; }
       picked = t; stretch = null;
       if (picked >= 0 && nbOf && nbOf[picked] >= 0 && nbOf[picked] !== nbSel) selectNeighborhood(nbOf[picked], false);
@@ -1285,32 +1270,10 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
 
   // pan, zoom, tap
   const pointers = new Map(); let moved = false, pinch0 = null;
-  // Drag version of stretches: hold on the open street for half a second, then slide along it.
-  let holdT = 0, stretching = false, holdAt = null;   // holdAt: where a possible hold started
-  const worldAt = (sx, sy) => [(sx - view.x) / view.s, (sy - view.y) / view.s];
-  function maybeHold(e) {
-    clearTimeout(holdT); holdAt = null;
-    if (going || mode !== 'rate' || stretchMode !== 'drag' || picked < 0 || pointers.size !== 1) return;
-    const [x, y] = worldAt(e.clientX, e.clientY), t = nearestSeg(x, y, 30 / view.s + 15);
-    if (t < 0 || !selBlocks().includes(blockOf[t])) return;
-    holdAt = [e.clientX, e.clientY];
-    holdT = setTimeout(() => { if (!holdAt || pointers.size !== 1) return; holdAt = null; stretching = true; buzz(); }, 500);
-  }
-  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); moved = false; maybeHold(e);
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
     if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch0 = { d: Math.hypot(p[0] - q[0], p[1] - q[1]), s: view.s, x: view.x, y: view.y, cx: (p[0] + q[0]) / 2, cy: (p[1] + q[1]) / 2 }; } });
   canvas.addEventListener('pointermove', e => {
     if (!pointers.has(e.pointerId) || go3d) return;
-    if (stretching) {
-      const [x, y] = worldAt(e.clientX, e.clientY), t = nearestSeg(x, y, 30 / view.s + 15);
-      const path = t >= 0 ? stretchTo(blockOf[t]) : null;
-      if (path && path.length !== selBlocks().length) { stretch = path; buzz(); showRater(); draw(); }
-      return;
-    }
-    // While a hold may still be starting, a hand's small wobble doesn't pan the map or cancel it.
-    if (holdAt && pointers.size === 1) {
-      if (Math.hypot(e.clientX - holdAt[0], e.clientY - holdAt[1]) < 10) return;
-      clearTimeout(holdT); pointers.set(e.pointerId, holdAt); holdAt = null;   // a real drag: pan from where it started
-    }
     if (going) follow = false;
     const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pointers.size === 2 && pinch0) {
@@ -1322,14 +1285,12 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     }
     draw();
   });
-  canvas.addEventListener('pointerup', e => { clearTimeout(holdT); holdAt = null;
-    if (stretching) { stretching = false; pointers.delete(e.pointerId); return; }
-    if (pointers.size === 1 && !moved) tap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; });
-  // A long press on the map is a stretch drag, not text selection: stop the phone's own long-press menu.
+  canvas.addEventListener('pointerup', e => { if (pointers.size === 1 && !moved) tap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; });
+  // A long press on the map isn't text: stop the phone's own copy / look up menu.
   canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('selectstart', e => { if (pointers.size) e.preventDefault(); });
-  canvas.addEventListener('pointercancel', e => { clearTimeout(holdT); holdAt = null; stretching = false; pointers.delete(e.pointerId); pinch0 = null; });
+  canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinch0 = null; });
   canvas.addEventListener('wheel', e => { e.preventDefault();
     const k = Math.exp(-e.deltaY * 0.0015); view.x = e.clientX - (e.clientX - view.x) * k; view.y = e.clientY - (e.clientY - view.y) * k; view.s *= k; draw(); }, { passive: false });
   window.addEventListener('resize', resize);
