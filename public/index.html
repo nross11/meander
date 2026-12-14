@@ -43,7 +43,8 @@
 html, body { height: 100%; }
 [hidden] { display: none !important; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; margin: 0; }
-#map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
+#map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }   /* no copy / look up menu on a long press */
 .panel {
   position: fixed; z-index: 2;
   top: calc(env(safe-area-inset-top, 0px) + 12px);
@@ -1322,6 +1323,10 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   canvas.addEventListener('pointerup', e => { clearTimeout(holdT); holdAt = null;
     if (stretching) { stretching = false; pointers.delete(e.pointerId); return; }
     if (pointers.size === 1 && !moved) tap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; });
+  // A long press on the map is a stretch drag, not text selection: stop the phone's own long-press menu.
+  canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('selectstart', e => { if (pointers.size) e.preventDefault(); });
   canvas.addEventListener('pointercancel', e => { clearTimeout(holdT); holdAt = null; stretching = false; pointers.delete(e.pointerId); pinch0 = null; });
   canvas.addEventListener('wheel', e => { e.preventDefault();
     const k = Math.exp(-e.deltaY * 0.0015); view.x = e.clientX - (e.clientX - view.x) * k; view.y = e.clientY - (e.clientY - view.y) * k; view.s *= k; draw(); }, { passive: false });
