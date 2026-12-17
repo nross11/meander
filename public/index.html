@@ -43,7 +43,8 @@
 html, body { height: 100%; }
 [hidden] { display: none !important; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; margin: 0; }
-#map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
+#map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }   /* no copy / look up menu on a long press */
 .panel {
   position: fixed; z-index: 2;
   top: calc(env(safe-area-inset-top, 0px) + 12px);
@@ -418,8 +419,8 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       drawRoute(c, 5, px);
     }
     if (picked >= 0) {
-      ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath(blocks[blockOf[picked]])); ctx.globalAlpha = 1;
-      ctx.strokeStyle = segs[picked].key in mine ? colorOf(mine[segs[picked].key]) : css('--fg'); ctx.lineWidth = px(5); ctx.stroke(routePath(blocks[blockOf[picked]]));
+      ctx.strokeStyle = css('--fg'); ctx.lineWidth = px(9); ctx.globalAlpha = 0.25; ctx.stroke(routePath(selPieces())); ctx.globalAlpha = 1;
+      const sv = sharedRating(); ctx.strokeStyle = sv !== undefined ? colorOf(sv) : css('--fg'); ctx.lineWidth = px(5); ctx.stroke(routePath(selPieces()));
     }
     for (const [pt, hollow] of [[A, false], [B, true]]) {
       if (pt == null || (hollow && mode === 'loop')) continue;
@@ -504,6 +505,26 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     for (const b of blocks) { if (b.length < 2) continue;
       const top = b.reduce((m, i) => segs[i].len > segs[m].len ? i : m, b[0]);
       for (const i of b) demoScore[i] = demoScore[top]; }
+  }
+  // A stretch: several blocks of one street, rated at once. It belongs to the open street (picked).
+  let stretch = null;   // block ids, or null for just picked's block
+  const selBlocks = () => picked < 0 ? [] : stretch || [blockOf[picked]];
+  const selPieces = () => selBlocks().flatMap(b => blocks[b]);
+  // Blocks of the same street from picked's block to block `to`, fewest blocks first (null if not connected).
+  function stretchTo(to) {
+    const name = segs[picked].name, from = blockOf[picked];
+    if (!name || segs[blocks[to][0]].name !== name) return null;
+    const prev = new Map([[from, -1]]), queue = [from];
+    while (queue.length) {
+      const b = queue.shift();
+      if (b === to) { const path = []; for (let x = to; x >= 0; x = prev.get(x)) path.push(x); return path.reverse(); }
+      for (const i of blocks[b]) for (const n of [segs[i].a, segs[i].b]) {
+        const a = adj[n];
+        for (let k = 2; k < a.length; k += 3) { const nb = blockOf[a[k]];
+          if (!prev.has(nb) && segs[a[k]].name === name) { prev.set(nb, b); queue.push(nb); } }
+      }
+    }
+    return null;
   }
   const blockMain = i => blocks[blockOf[i]].reduce((m, j) => segs[j].len > segs[m].len ? j : m, i);
   // Ratings are saved per piece. A block whose pieces were rated differently (before blocks
@@ -773,17 +794,22 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     for (let k = 2; k < a.length; k += 3) { const nm = segs[a[k]].name; if (nm && !seen.includes(nm)) seen.push(nm); }
     return seen.slice(0, 2).join(' & ') || 'Unnamed path';
   }
+  // The rating every selected piece shares, or undefined when they differ or aren't rated.
+  function sharedRating() { const p = selPieces(); if (!p.length) return undefined;
+    const v = mine[segs[p[0]].key]; return p.every(i => mine[segs[i].key] === v) ? v : undefined; }
   function showRater() {
     const r = $('rater');
 
-    if (picked < 0) { r.hidden = true; return; }
-    const s = segs[picked];
-    $('rName').textContent = s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street');
+    if (picked < 0) { stretch = null; r.hidden = true; return; }
+    const s = segs[picked], nb = selBlocks().length;
+    $('rName').textContent = (s.name || ({ footway: 'Footpath', path: 'Path', service: 'Service road', steps: 'Steps', cycleway: 'Bike path' }[s.kind] || 'Unnamed street')) + (nb > 1 ? ` · ${nb} blocks` : '');
     // Everyone else's rating for this one block, shown only when you tap it.
     const n = $('demo').checked ? communityCount(blockMain(picked)) : 0;
     const comm = $('rComm'); comm.classList.toggle('none', !n);
     if (n) {
-      const avg = 1 + 4 * demoScore[picked];
+      // A stretch shows its blocks' average, weighted by length.
+      let sum = 0, len = 0; for (const i of selPieces()) { sum += demoScore[i] * segs[i].len; len += segs[i].len; }
+      const avg = 1 + 4 * (len ? sum / len : demoScore[picked]);
       $('cAvg').textContent = avg.toFixed(1);
       const w = [1, 2, 3, 4, 5].map(k => Math.exp(-((k - avg) ** 2) / 1.2));
       const top = Math.max(...w);
@@ -793,9 +819,9 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
       $('cAvg').textContent = 'No community ratings yet'; $('cHist').innerHTML = ''; $('cNum').textContent = '';
     }
     comm.querySelector('.avg .st').hidden = !n;
-    const v = mine[s.key];
+    const v = sharedRating();
     showStars(v === undefined ? 0 : levelOf(v));
-    $('unrate').hidden = v === undefined;
+    $('unrate').hidden = !selPieces().some(i => segs[i].key in mine);
     r.hidden = false;
   }
   function updateMine() {
@@ -808,7 +834,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   }
   function rate(v) {
     if (picked < 0) return;
-    for (const i of blocks[blockOf[picked]]) {   // one rating covers the whole block
+    for (const i of selPieces()) {   // one rating covers the whole block or stretch
       const k = segs[i].key;
       if (v === undefined) delete mine[k]; else mine[k] = v;
       score[i] = currentScore(i);
@@ -847,7 +873,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   document.querySelectorAll('.rate5 button').forEach(b => b.addEventListener('click', e => { if (e.detail === 0) rate(Number(b.dataset.v)); }));
   $('unrate').addEventListener('click', () => rate(undefined));
   // Close the rating card: the ✕, or Escape on a computer (tapping the same street again also closes it).
-  function closeRater() { if (going || picked < 0) return; picked = -1; showRater(); draw(); }
+  function closeRater() { if (going || picked < 0) return; picked = -1; stretch = null; showRater(); draw(); }
   $('rClose').addEventListener('click', closeRater);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.target.closest('input')) closeRater(); });
 
@@ -860,9 +886,9 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     $('routeUI').hidden = m === 'rate'; $('rateUI').hidden = m !== 'rate';
     $('fieldB').hidden = m === 'loop'; $('loopUI').hidden = m !== 'loop';
     $('inA').placeholder = m === 'loop' ? 'Start and finish: search or tap the map' : 'Start: search or tap the map';
-    if (m === 'route') { picked = -1; if (A != null && B != null) plan(); else { options = []; showOptions(); } }
+    if (m === 'route') { picked = -1; stretch = null; if (A != null && B != null) plan(); else { options = []; showOptions(); } }
     if (m === 'loop') {
-      picked = -1; closeSugg();
+      picked = -1; stretch = null; closeSugg();
       if (A == null && me && me.inBk) { A = nearestNode(me.x, me.y); $('inA').value = 'My location'; }
       makeLoop();
     }
@@ -994,7 +1020,9 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     $('progBody').hidden = h; $('progToggle').textContent = h ? 'Show' : 'Hide'; $('progToggle').setAttribute('aria-expanded', String(!h));
     try { localStorage.setItem('meander:progress-hidden', h ? '1' : ''); } catch {}
   }
-  try { if (localStorage.getItem('meander:progress-hidden')) setProgHidden(true); } catch {}
+  // Starts collapsed; stays open only for someone who chose Show (saved as an empty value).
+  let progShown = false; try { progShown = localStorage.getItem('meander:progress-hidden') === ''; } catch {}
+  if (!progShown) setProgHidden(true);
   $('progToggle').addEventListener('click', () => setProgHidden(!$('progBody').hidden));
   // ---------- neighborhoods: your completion per area ----------
   // Boundaries are NYC Planning's 2010 Neighborhood Tabulation Areas; some join several neighborhoods.
@@ -1133,7 +1161,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
   document.addEventListener('visibilitychange', () => { if (going && document.visibilityState === 'visible') keepAwake(); });
   function startGo() {
     if (!options.length) return;
-    going = true; follow = true; curSeg = -1; cand = -1; picked = -1; goK = 0; clearTapped();
+    going = true; follow = true; curSeg = -1; cand = -1; picked = -1; stretch = null; goK = 0; clearTapped();
     document.body.classList.add('going');
     $('goSlot').appendChild($('rater'));
     $('goTop').hidden = false; $('goBar').hidden = false; $('goMsg').hidden = true;
@@ -1143,7 +1171,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     goUpdate();
   }
   function endGo() {
-    going = false; picked = -1; clearTapped(); set3d(false);
+    going = false; picked = -1; stretch = null; clearTapped(); set3d(false);
     document.body.classList.remove('going');
     $('rateUI').insertBefore($('rater'), $('rateHint').nextSibling);
     $('goTop').hidden = true; $('goBar').hidden = true;
@@ -1184,7 +1212,7 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     else if (curSeg < 0) { curSeg = c; }
     else if (c !== cand) { cand = c; candFrom = [me.x, me.y]; }
     else if (Math.hypot(me.x - candFrom[0], me.y - candFrom[1]) >= 15) { curSeg = c; cand = -1; }
-    picked = tapped >= 0 ? tapped : curSeg; showRater();
+    picked = tapped >= 0 ? tapped : curSeg; stretch = null; showRater();
     $('goBack').hidden = tapped < 0;
     $('goMsg').hidden = picked >= 0; $('goMsg').textContent = "Walk onto a street, or tap one, to rate it.";
     if (follow && !go3d) { view.x = W / 2 - view.s * me.x; view.y = H * 0.45 - view.s * me.y; }
@@ -1224,7 +1252,11 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     const x = (sx - view.x) / view.s, y = (sy - view.y) / view.s;
     if (mode === 'rate') {
       const t = nearestSeg(x, y, 30 / view.s + 15);
-      picked = t >= 0 && picked >= 0 && blockOf[t] === blockOf[picked] ? -1 : t;   // tapping the open street again closes its card
+      if (t >= 0 && picked >= 0 && selBlocks().includes(blockOf[t])) { picked = -1; stretch = null; showRater(); draw(); return; }   // tapping the open street again closes its card
+      // Stretches: another block of the same street selects everything in between.
+      const path = t >= 0 && picked >= 0 ? stretchTo(blockOf[t]) : null;
+      if (path) { stretch = path; showRater(); draw(); return; }
+      picked = t; stretch = null;
       if (picked >= 0 && nbOf && nbOf[picked] >= 0 && nbOf[picked] !== nbSel) selectNeighborhood(nbOf[picked], false);
       showRater(); draw(); return;
     }
@@ -1254,6 +1286,10 @@ body.go3d #map { transform: perspective(900px) rotateX(48deg) scale(1.7); transf
     draw();
   });
   canvas.addEventListener('pointerup', e => { if (pointers.size === 1 && !moved) tap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinch0 = null; });
+  // A long press on the map isn't text: stop the phone's own copy / look up menu.
+  canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('selectstart', e => { if (pointers.size) e.preventDefault(); });
   canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinch0 = null; });
   canvas.addEventListener('wheel', e => { e.preventDefault();
     const k = Math.exp(-e.deltaY * 0.0015); view.x = e.clientX - (e.clientX - view.x) * k; view.y = e.clientY - (e.clientY - view.y) * k; view.s *= k; draw(); }, { passive: false });
